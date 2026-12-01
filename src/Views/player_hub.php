@@ -1349,7 +1349,8 @@ $canAccessPlayer = \Vault\Auth\Auth::canRead('player') || \Vault\Auth\Auth::canW
 
             <div class="picked-download-row" id="cardDownloadRow">
               <?php if ($canWriteCollection && $downloadFileId): ?>
-                <a href="/download/<?= (int)$downloadFileId ?>" target="_blank" class="btn-hub-download" id="cardDownloadBtn" title="Download ROM">
+                <?php $dlTargetAttr = (($initialGame['download_storage_provider'] ?? '') === 'blackblaze') ? '' : ' target="_blank" rel="noopener noreferrer"'; ?>
+                <a href="/download/<?= (int)$downloadFileId ?>"<?= $dlTargetAttr ?> class="btn-hub-download" id="cardDownloadBtn" title="Download ROM">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                     <polyline points="7 10 12 15 17 10"></polyline>
@@ -1361,10 +1362,11 @@ $canAccessPlayer = \Vault\Auth\Auth::canRead('player') || \Vault\Auth\Auth::canW
 
               <?php 
                 $isEmulable = !empty($initialGame['is_browser_emulable']);
+                $useCustomCore = !empty($initialGame['uses_custom_core']) && trim((string)($initialGame['custom_core'] ?? '')) !== '';
                 $webCore = trim((string)($initialGame['web_core'] ?? ''));
                 $playFileId = $initialGame['main_file_id'] ?? $downloadFileId;
               ?>
-              <?php if ($canAccessPlayer && $isEmulable && $webCore !== '' && $playFileId): ?>
+              <?php if ($canAccessPlayer && ($isEmulable || $useCustomCore) && $webCore !== '' && $playFileId): ?>
                 <a href="/player?console_id=<?= (int)$initialGame['console_id'] ?>&game_id=<?= (int)$initialGame['id'] ?>" target="_blank" rel="noopener noreferrer" class="btn-hub-play" id="cardPlayBtn" title="Play <?= View::e($initialGame['title'] ?? 'Game') ?> on Browser">
                   <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14">
                     <path d="M8 5v14l11-7z"/>
@@ -1735,8 +1737,9 @@ function renderGameCard(game) {
   // Download & Play on Browser Action Row
   let downloadBtnHtml = '';
   if (CAN_WRITE_COLLECTION && game.download_file_id) {
+    const dlTargetAttr = game.download_storage_provider === 'blackblaze' ? '' : ' target="_blank" rel="noopener noreferrer"';
     downloadBtnHtml = `
-      <a href="/download/${game.download_file_id}" target="_blank" class="btn-hub-download" id="cardDownloadBtn" title="Download ROM">
+      <a href="/download/${game.download_file_id}"${dlTargetAttr} class="btn-hub-download" id="cardDownloadBtn" title="Download ROM">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
           <polyline points="7 10 12 15 17 10"></polyline>
@@ -1749,10 +1752,11 @@ function renderGameCard(game) {
 
   let playBtnHtml = '';
   const isEmulable = Number(game.is_browser_emulable) === 1;
+  const useCustomCore = Number(game.uses_custom_core) === 1 && ((game.custom_core || '').trim() !== '');
   const webCore = (game.web_core || '').trim();
   const playFileId = game.main_file_id || game.download_file_id;
 
-  if (CAN_ACCESS_PLAYER && isEmulable && webCore && playFileId) {
+  if (CAN_ACCESS_PLAYER && (isEmulable || useCustomCore) && webCore && playFileId) {
     playBtnHtml = `
       <a href="/player?console_id=${encodeURIComponent(game.console_id)}&game_id=${encodeURIComponent(game.id)}" target="_blank" rel="noopener noreferrer" class="btn-hub-play" id="cardPlayBtn" title="Play ${escapeHtml(game.title || 'game')} on browser">
         <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14">

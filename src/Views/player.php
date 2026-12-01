@@ -3029,9 +3029,57 @@ if (is_dir($remapsDir)) {
           coreBadge.title = `Libretro core: ${coreParam}`;
         }
 
-        // Step B: Fetch Secure ROM binary directly from Backend (stream=1 bypasses cloud CORS restrictions)
+        // Step B: Fetch Secure ROM binary (respects download_mode: cloudflare | backblaze | cloudflare_fallback)
         updateLoadingStatus('Fetching secure ROM stream...');
-        const response = await fetch(`/download/${encodeURIComponent(fileIdParam)}?stream=1`);
+        let response = null;
+        let resolvedDisplayName = '';
+        let downloadMode = 'cloudflare_fallback';
+
+        try {
+          const apiRes = await fetch(`/api/download/${encodeURIComponent(fileIdParam)}`, {
+            headers: { 'Accept': 'application/json' }
+          });
+          if (apiRes.ok) {
+            const apiJson = await apiRes.json();
+            const dlInfo = (apiJson && apiJson.data) ? apiJson.data : apiJson;
+            if (dlInfo && dlInfo.display_name) {
+              resolvedDisplayName = String(dlInfo.display_name).trim();
+            }
+            if (dlInfo && dlInfo.download_mode) {
+              downloadMode = String(dlInfo.download_mode);
+            }
+            if (
+              dlInfo &&
+              dlInfo.storage_provider === 'blackblaze' &&
+              downloadMode !== 'backblaze' &&
+              dlInfo.url &&
+              !dlInfo.url.includes('backblazeb2.com')
+            ) {
+              try {
+                const cfRes = await fetch(dlInfo.url);
+                if (cfRes.ok) {
+                  response = cfRes;
+                } else if (downloadMode === 'cloudflare') {
+                  throw new Error(`Cloudflare Worker returned HTTP ${cfRes.status} (cloudflare-only mode).`);
+                }
+              } catch (cfFetchErr) {
+                if (downloadMode === 'cloudflare') {
+                  throw cfFetchErr;
+                }
+                console.warn('[WebPlayer] Cloudflare ROM fetch failed, falling back to direct Backblaze stream:', cfFetchErr);
+              }
+            }
+          }
+        } catch (cfErr) {
+          if (downloadMode === 'cloudflare') {
+            throw cfErr;
+          }
+          console.warn('[WebPlayer] Direct Cloudflare ROM fetch fallback to PHP stream:', cfErr);
+        }
+
+        if (!response) {
+          response = await fetch(`/download/${encodeURIComponent(fileIdParam)}?stream=1&direct=1`);
+        }
 
         if (response.redirected && response.url.includes('/login')) {
           throw new Error('Authentication required. Please sign in to play catalogued games.');
@@ -3067,7 +3115,7 @@ if (is_dir($remapsDir)) {
           throw new Error(errDetail || 'Server returned an invalid response instead of a binary ROM file.');
         }
 
-        let romFilename = `game_${fileIdParam}.rom`;
+        let romFilename = resolvedDisplayName || `game_${fileIdParam}.rom`;
         const contentDisposition = response.headers.get('content-disposition');
         if (contentDisposition && contentDisposition.includes('filename=')) {
           const match = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);

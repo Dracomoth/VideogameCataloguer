@@ -1596,7 +1596,8 @@ function renderBiosViewMode() {
     } else {
       // LIVE CLICKABLE LINK to server download handler
       if (f.id) {
-        li.innerHTML = `${iconHtml}<a href="/download/${f.id}" target="_blank" class="bios-download-link" title="Download ${escapeHtml(name)}">${escapeHtml(name)}</a>`;
+        const targetAttr = provider === 'blackblaze' ? '' : ' target="_blank" rel="noopener noreferrer"';
+        li.innerHTML = `${iconHtml}<a href="/download/${f.id}"${targetAttr} class="bios-download-link" title="Download ${escapeHtml(name)}">${escapeHtml(name)}</a>`;
       } else {
         li.innerHTML = `${iconHtml}<span class="bios-text-only">${escapeHtml(name)}</span>`;
       }

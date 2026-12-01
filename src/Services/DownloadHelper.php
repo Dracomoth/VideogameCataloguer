@@ -42,7 +42,7 @@ final class DownloadHelper
      * @return string
      * @throws RuntimeException
      */
-    public function resolveDownloadUrl(array $fileRecord): string
+    public function resolveDownloadUrl(array $fileRecord, bool $forceDirect = false): string
     {
         $provider = (string)($fileRecord['storage_provider'] ?? 'external');
         $fileKeyOrUrl = trim((string)($fileRecord['file_key_or_url'] ?? ''));
@@ -52,11 +52,35 @@ final class DownloadHelper
         }
 
         if ($provider === 'blackblaze') {
-            return $this->backblazeService->getTemporaryDownloadUrl($fileKeyOrUrl);
+            return $this->backblazeService->getTemporaryDownloadUrl($fileKeyOrUrl, null, $forceDirect);
         }
 
         // External provider: normalize scheme and encode spaces
         return $this->normalizeExternalUrl($fileKeyOrUrl);
+    }
+
+    /**
+     * Returns the configured download routing mode ('cloudflare', 'backblaze', or 'cloudflare_fallback').
+     */
+    public function getDownloadMode(): string
+    {
+        return $this->backblazeService->getDownloadMode();
+    }
+
+    /**
+     * Returns true if Backblaze downloads are configured to route through Cloudflare Worker proxy.
+     */
+    public function isCloudflareProxyEnabled(): bool
+    {
+        return $this->backblazeService->hasCloudflareProxy();
+    }
+
+    /**
+     * Checks whether the Cloudflare Worker URL is reachable and within quota.
+     */
+    public function isCloudflareWorkerHealthy(string $workerUrl): bool
+    {
+        return $this->backblazeService->isCloudflareWorkerHealthy($workerUrl);
     }
 
     /**
@@ -125,7 +149,7 @@ final class DownloadHelper
      * @param bool $isStream Whether the download is a direct stream for browser emulation.
      * @return array{record: array<string, mixed>, url: string}
      */
-    public function processDownload(int $id, ?int $playerId = null, bool $isStream = false): array
+    public function processDownload(int $id, ?int $playerId = null, bool $isStream = false, bool $forceDirect = false): array
     {
         $record = $this->repo->getById($id);
         if ($record === null) {
@@ -141,7 +165,7 @@ final class DownloadHelper
             throw new InvalidArgumentException("Downloadable file or game file with ID #{$id} not found.");
         }
 
-        $url = $this->resolveDownloadUrl($record);
+        $url = $this->resolveDownloadUrl($record, $forceDirect);
 
         // Record metrics on downloadable_files
         $this->repo->recordDownload($id);

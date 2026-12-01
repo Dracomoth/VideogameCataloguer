@@ -3505,6 +3505,7 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
           const name = file.display_name || file.filename || 'Downloadable Resource';
           const dCount = Number(file.download_count || 0);
           const desc = file.description || file.file_description || (file.file_type ? file.file_type.toUpperCase() : 'Game Asset');
+          const downloadTargetAttr = file.storage_provider === 'blackblaze' ? '' : ' target="_blank" rel="noopener noreferrer"';
           const playRowBtnHtml = canPlayInBrowser
             ? `<a href="/player?console_id=${encodeURIComponent(conId)}&game_id=${encodeURIComponent(game.id)}&file_id=${encodeURIComponent(fileId)}" target="_blank" rel="noopener noreferrer" class="btn-file-play-action" onclick="handleRomFilePlayClick()" title="Play ${escapeHtml(name)} in browser (${escapeHtml(webCore)})">
                 <svg viewBox="0 0 24 24" fill="currentColor" width="13" height="13">
@@ -3536,7 +3537,7 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
               </td>
               <td style="text-align: right;">
                 <div class="file-action-group">
-                  <a href="/download/${encodeURIComponent(fileId)}" target="_blank" class="btn-file-download-action" title="Download ${escapeHtml(name)}">
+                  <a href="/download/${encodeURIComponent(fileId)}"${downloadTargetAttr} class="btn-file-download-action" title="Download ${escapeHtml(name)}">
                     <svg viewBox="0 0 20 20" fill="currentColor" width="13" height="13">
                       <path fill-rule="evenodd" d="M10 3a.75.75 0 01.75.75v8.19l2.72-2.72a.75.75 0 111.06 1.06l-4 4a.75.75 0 01-1.06 0l-4-4a.75.75 0 111.06-1.06l2.72 2.72V3.75A.75.75 0 0110 3zM3.75 14.25a.75.75 0 01.75.75v1.5c0 .138.112.25.25.25h10.5a.25.25 0 00.25-.25v-1.5a.75.75 0 011.5 0v1.5A1.75 1.75 0 0115.25 18H4.75A1.75 1.75 0 013 16.25v-1.5a.75.75 0 01.75-.75z" clip-rule="evenodd"/>
                     </svg>

@@ -348,8 +348,9 @@ final class PlayerHubRepository
             'comments'            => (string)($game['comments'] ?? ''),
             'tags'                => (string)($game['tags'] ?? ''),
             'updated'             => (string)($game['updated'] ?? ''),
-            'download_file_id'    => $mainFile ? (int)$mainFile['id'] : ($latestBlackblaze ? (int)$latestBlackblaze['id'] : null),
-            'main_file_id'        => $mainFile ? (int)$mainFile['id'] : null,
+            'download_file_id'         => $mainFile ? (int)$mainFile['id'] : ($latestBlackblaze ? (int)$latestBlackblaze['id'] : null),
+            'download_storage_provider' => $mainFile ? (string)($mainFile['storage_provider'] ?? 'external') : ($latestBlackblaze ? 'blackblaze' : 'external'),
+            'main_file_id'             => $mainFile ? (int)$mainFile['id'] : null,
             'has_download_files'  => $hasAnyFiles,
         ];
     }

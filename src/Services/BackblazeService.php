@@ -59,7 +59,7 @@ final class BackblazeService
      * @return string The signed temporary download URL.
      * @throws RuntimeException If credentials are missing or API request fails.
      */
-    public function getTemporaryDownloadUrl(string $fileKeyOrUrl, ?int $duration = null): string
+    public function getTemporaryDownloadUrl(string $fileKeyOrUrl, ?int $duration = null, bool $forceDirect = false): string
     {
         $keyId = trim((string)($this->config['key_id'] ?? ''));
         $appKey = trim((string)($this->config['application_key'] ?? ''));
@@ -78,11 +78,101 @@ final class BackblazeService
         // If S3 endpoint and region are specifically configured, we can use S3 SigV4 Presigned URL
         $s3Endpoint = trim((string)($this->config['s3_endpoint'] ?? ''));
         if ($s3Endpoint !== '') {
-            return $this->generateS3PresignedUrl($cleanFileKey, $bucketName, $keyId, $appKey, $s3Endpoint, $expiry);
+            $signedUrl = $this->generateS3PresignedUrl($cleanFileKey, $bucketName, $keyId, $appKey, $s3Endpoint, $expiry);
+        } else {
+            // Otherwise use Native Backblaze B2 API
+            $signedUrl = $this->generateNativeB2DownloadUrl($cleanFileKey, $bucketName, $keyId, $appKey, $expiry);
         }
 
-        // Otherwise use Native Backblaze B2 API
-        return $this->generateNativeB2DownloadUrl($cleanFileKey, $bucketName, $keyId, $appKey, $expiry);
+        if ($forceDirect || $this->getDownloadMode() === 'backblaze') {
+            return $signedUrl;
+        }
+
+        return $this->applyCloudflareProxy($signedUrl);
+    }
+
+    /**
+     * Returns the configured download routing mode: 'cloudflare', 'backblaze', or 'cloudflare_fallback'.
+     */
+    public function getDownloadMode(): string
+    {
+        $mode = strtolower(trim((string)($this->config['download_mode'] ?? '')));
+        if (in_array($mode, ['cloudflare', 'backblaze', 'cloudflare_fallback'], true)) {
+            if ($mode !== 'backblaze' && !$this->hasCloudflareProxy()) {
+                return 'backblaze';
+            }
+            return $mode;
+        }
+
+        return $this->hasCloudflareProxy() ? 'cloudflare_fallback' : 'backblaze';
+    }
+
+    /**
+     * Returns true when a Cloudflare Worker proxy URL is configured.
+     */
+    public function hasCloudflareProxy(): bool
+    {
+        return trim((string)($this->config['cloudflare_proxy_url'] ?? '')) !== '';
+    }
+
+    /**
+     * Performs a fast 1-byte GET Range check on the Cloudflare Worker URL with a 60s status cache.
+     * Uses GET (rather than HEAD) because S3 SigV4 presigned URLs are signed specifically for GET.
+     */
+    public function isCloudflareWorkerHealthy(string $workerUrl): bool
+    {
+        $proxyBase = rtrim(trim((string)($this->config['cloudflare_proxy_url'] ?? '')), '/');
+        if ($proxyBase === '') {
+            return false;
+        }
+
+        $statusFile = sys_get_temp_dir() . '/vault_cf_status_' . md5($proxyBase) . '.json';
+        if (file_exists($statusFile)) {
+            $cached = json_decode((string)@file_get_contents($statusFile), true);
+            if (is_array($cached) && !empty($cached['expires_at']) && (int)$cached['expires_at'] > time()) {
+                return !empty($cached['healthy']);
+            }
+        }
+
+        $ch = curl_init($workerUrl);
+        curl_setopt($ch, CURLOPT_HTTPGET, true);
+        curl_setopt($ch, CURLOPT_RANGE, '0-0');
+        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 2);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 4);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+
+        curl_exec($ch);
+        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlErr = curl_errno($ch);
+        curl_close($ch);
+
+        if ($curlErr === 0 && $httpCode >= 200 && $httpCode < 400) {
+            @file_put_contents($statusFile, json_encode(['healthy' => true, 'expires_at' => time() + 60]), LOCK_EX);
+            return true;
+        }
+
+        // Cache unhealthy state for 60s on quota limit (429), server error (5xx), or network timeout
+        if ($curlErr !== 0 || $httpCode === 429 || $httpCode >= 500) {
+            @file_put_contents($statusFile, json_encode(['healthy' => false, 'expires_at' => time() + 60]), LOCK_EX);
+        }
+
+        return false;
+    }
+
+    /**
+     * Rewrites a signed Backblaze URL to route through the configured Cloudflare Worker proxy.
+     */
+    private function applyCloudflareProxy(string $signedUrl): string
+    {
+        $proxyBase = rtrim(trim((string)($this->config['cloudflare_proxy_url'] ?? '')), '/');
+        if ($proxyBase === '') {
+            return $signedUrl;
+        }
+
+        return (string)preg_replace('#^https?://[^/]+#i', $proxyBase, $signedUrl, 1);
     }
 
     /**

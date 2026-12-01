@@ -60,6 +60,10 @@ return [
         's3_endpoint'     => '',
         // Region (e.g. 'us-west-004')
         'region'          => '',
+        // Optional Cloudflare Worker proxy URL (e.g. 'https://vault-b2-proxy.your-name.workers.dev')
+        'cloudflare_proxy_url' => '',
+        // Download routing mode: 'cloudflare' | 'backblaze' | 'cloudflare_fallback'
+        'download_mode'        => 'cloudflare_fallback',
         // Validity duration for temporary download URLs in seconds (default: 3600 = 1 hour)
         'download_expiry' => 3600,
     ],

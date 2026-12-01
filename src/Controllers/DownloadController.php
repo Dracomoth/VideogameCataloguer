@@ -53,17 +53,13 @@ final class DownloadController
 
         $playerId = Auth::id();
         $isStream = !empty($request['query']['stream']);
+        $forceDirect = !empty($request['query']['direct']);
 
         try {
-            $result = $this->helper->processDownload($id, $playerId, $isStream);
+            $result = $this->helper->processDownload($id, $playerId, $isStream, $forceDirect);
             $record = $result['record'];
             $url    = $result['url'];
-
-            // Check if client requested direct binary stream (e.g. web arcade player to avoid browser CORS)
-            if ($isStream) {
-                $this->helper->streamFile($url, $record['display_name']);
-                return;
-            }
+            $downloadMode = $this->helper->getDownloadMode();
 
             // Check if caller explicitly requested JSON response (e.g. AJAX / fetch)
             $accept = $_SERVER['HTTP_ACCEPT'] ?? '';
@@ -75,12 +71,58 @@ final class DownloadController
                     'id'               => $record['id'],
                     'display_name'     => $record['display_name'],
                     'storage_provider' => $record['storage_provider'],
+                    'download_mode'    => $downloadMode,
                     'url'              => $url,
                     'download_count'   => (int)$record['download_count'] + 1,
                 ]);
             }
 
-            // Direct browser trigger: redirect to download URL
+            // Resolve clean download filename with extension fallback from file_key_or_url
+            $downloadFilename = trim((string)($record['display_name'] ?? ''));
+            $fileKey = trim((string)($record['file_key_or_url'] ?? ''));
+            if ($downloadFilename === '') {
+                $downloadFilename = basename(parse_url($fileKey, PHP_URL_PATH) ?: 'download.bin');
+            } elseif (!str_contains($downloadFilename, '.') && $fileKey !== '') {
+                $ext = pathinfo(parse_url($fileKey, PHP_URL_PATH) ?: $fileKey, PATHINFO_EXTENSION);
+                if ($ext !== '') {
+                    $downloadFilename .= '.' . $ext;
+                }
+            }
+
+            // Explicit ?stream=1 (e.g., external ROMs or forced direct stream in Web Player)
+            if ($isStream) {
+                $this->helper->streamFile($url, $downloadFilename);
+                return;
+            }
+
+            // Backblaze downloads: handle 'cloudflare', 'cloudflare_fallback', and 'backblaze' modes
+            if (($record['storage_provider'] ?? '') === 'blackblaze') {
+                if (!$forceDirect && $downloadMode === 'cloudflare') {
+                    $separator = str_contains($url, '?') ? '&' : '?';
+                    $workerUrl = $url . $separator . 'dl=1&fn=' . rawurlencode($downloadFilename);
+                    header('X-Vault-Route: cloudflare');
+                    Response::redirect($workerUrl, 302);
+                }
+
+                if (!$forceDirect && $downloadMode === 'cloudflare_fallback') {
+                    if ($this->helper->isCloudflareWorkerHealthy($url)) {
+                        $separator = str_contains($url, '?') ? '&' : '?';
+                        $workerUrl = $url . $separator . 'dl=1&fn=' . rawurlencode($downloadFilename);
+                        header('X-Vault-Route: cloudflare');
+                        Response::redirect($workerUrl, 302);
+                    }
+                    // Fallback to direct Backblaze stream when Worker is unavailable or over quota
+                    header('X-Vault-Route: backblaze-fallback');
+                    $url = $this->helper->resolveDownloadUrl($record, true);
+                } else {
+                    header('X-Vault-Route: backblaze-direct');
+                }
+
+                $this->helper->streamFile($url, $downloadFilename);
+                return;
+            }
+
+            // Direct browser trigger for external URLs: redirect to download URL
             Response::redirect($url, 302);
         } catch (InvalidArgumentException $e) {
             Response::error($e->getMessage(), 404);
@@ -109,9 +151,10 @@ final class DownloadController
 
         $playerId = Auth::id();
         $isStream = !empty($request['query']['stream']);
+        $forceDirect = !empty($request['query']['direct']);
 
         try {
-            $result = $this->helper->processDownload($id, $playerId, $isStream);
+            $result = $this->helper->processDownload($id, $playerId, $isStream, $forceDirect);
             $record = $result['record'];
             $url    = $result['url'];
 
@@ -125,6 +168,7 @@ final class DownloadController
                 'id'               => $record['id'],
                 'display_name'     => $record['display_name'],
                 'storage_provider' => $record['storage_provider'],
+                'download_mode'    => $this->helper->getDownloadMode(),
                 'url'              => $url,
                 'download_count'   => (int)$record['download_count'] + 1,
             ]);
