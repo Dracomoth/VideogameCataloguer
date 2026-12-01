@@ -60,7 +60,7 @@ ON DUPLICATE KEY UPDATE
   `updated` = CURRENT_TIMESTAMP;
 
 INSERT INTO `system_info` (`item`, `version`, `created`, `updated`)
-VALUES ('system', '5.2.1', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+VALUES ('system', '5.3.0', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 ON DUPLICATE KEY UPDATE 
   `version` = VALUES(`version`),
   `updated` = CURRENT_TIMESTAMP;
