@@ -37,12 +37,7 @@ $canWriteGames       = \Vault\Auth\Auth::canWrite('games_portal');
 $canAccessPlayer     = \Vault\Auth\Auth::canRead('player');
 
 // 1. Ensure repository data is available self-contained
-if (!isset($games) || !is_array($games)) {
-    $gameRepo = new GameRepository();
-    $games = $gameRepo->getGamePortalList($portalPlayerId);
-} else {
-    $gameRepo = new GameRepository();
-}
+$gameRepo = new GameRepository();
 
 if (!isset($consoles) || !is_array($consoles)) {
     $conRepo = new ConsoleRepository();
@@ -125,18 +120,10 @@ if (!empty($_GET['language_id']) && is_numeric($_GET['language_id'])) {
 $initialQ = trim((string)($_GET['q'] ?? ($_GET['publisher'] ?? '')));
 if ($initialQ === '' && !empty($_GET['publisher_id'])) {
     $targetPubId = (int)$_GET['publisher_id'];
-    foreach ($games as $g) {
-        if (!empty($g['publisher_id']) && (int)$g['publisher_id'] === $targetPubId && !empty($g['publisher_name'])) {
-            $initialQ = (string)$g['publisher_name'];
-            break;
-        }
-    }
-    if ($initialQ === '') {
-        $pRepo = new \Vault\Repositories\PublisherRepository();
-        $pObj = $pRepo->getById($targetPubId);
-        if ($pObj && !empty($pObj['name'])) {
-            $initialQ = (string)$pObj['name'];
-        }
+    $pRepo = new \Vault\Repositories\PublisherRepository();
+    $pObj = $pRepo->getById($targetPubId);
+    if ($pObj && !empty($pObj['name'])) {
+        $initialQ = (string)$pObj['name'];
     }
 }
 
@@ -146,7 +133,40 @@ if (!in_array($initialStatus, ['all', 'backlog', 'downloaded', 'web_emulated'], 
     $initialStatus = 'all';
 }
 
-$safeGamesJson         = json_encode($games, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
+$initialPage = max(1, (int)($_GET['page'] ?? 1));
+$initialLimit = (int)($_GET['limit'] ?? 24);
+if (!in_array($initialLimit, [24, 48, 96], true)) {
+    $initialLimit = 24;
+}
+
+$initialFilters = [
+    'letter'         => $initialLet !== '' ? $initialLet : 'ALL',
+    'q'              => $initialQ,
+    'console_id'     => $initialCon,
+    'category_id'    => $initialCat,
+    'subcategory_id' => $initialSub,
+    'language_id'    => $initialLan,
+    'status'         => $initialStatus,
+];
+
+$pagedResult = $gameRepo->getGamePortalPaginated(
+    $portalPlayerId,
+    $initialPage,
+    $initialLimit,
+    $initialFilters,
+    $initialOrd !== 'desc'
+);
+$letterCounts = $gameRepo->getGamePortalLetterCounts($portalPlayerId, $initialFilters);
+
+$safeGamesJson         = json_encode($pagedResult['data'], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
+$safePaginationJson    = json_encode([
+    'page'          => $pagedResult['page'],
+    'limit'         => $pagedResult['limit'],
+    'total'         => $pagedResult['total'],
+    'total_pages'   => $pagedResult['total_pages'],
+    'library_total' => $pagedResult['library_total'],
+], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
+$safeLetterCountsJson  = json_encode($letterCounts, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
 $safeConsolesJson      = json_encode($consoles, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
 $safeCategoriesJson    = json_encode($categories, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
 $safeSubcategoriesJson = json_encode($subcategories, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
@@ -1736,6 +1756,150 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
     height: 36px;
   }
 }
+
+/* --------------------------------------------------------------------------
+   Games Portal Bottom Pagination Bar (PC & Mobile Responsive)
+   -------------------------------------------------------------------------- */
+.gp-pagination-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 20px;
+  padding: 12px 16px;
+  background: var(--portal-surface, rgba(15, 23, 42, 0.72));
+  border: 1px solid var(--portal-border, rgba(148, 163, 184, 0.16));
+  border-radius: 12px;
+  backdrop-filter: blur(12px);
+  font-size: 13px;
+  color: var(--portal-text-muted, #94a3b8);
+}
+.gp-pagination-info {
+  font-weight: 500;
+  color: var(--portal-text, #e2e8f0);
+  white-space: nowrap;
+}
+.gp-pagination-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.gp-page-size-wrap,
+.gp-page-jump-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.gp-page-size-select {
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--portal-border, rgba(148, 163, 184, 0.22));
+  background: rgba(15, 23, 42, 0.85);
+  color: #e2e8f0;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.gp-nav-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.gp-page-btn {
+  height: 32px;
+  min-width: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--portal-border, rgba(148, 163, 184, 0.22));
+  background: rgba(30, 41, 59, 0.7);
+  color: #e2e8f0;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+.gp-page-btn:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #fff;
+}
+.gp-page-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+.gp-page-indicator {
+  padding: 0 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+.gp-page-jump-input {
+  width: 56px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--portal-border, rgba(148, 163, 184, 0.22));
+  background: rgba(15, 23, 42, 0.85);
+  color: #e2e8f0;
+  font-size: 12.5px;
+  text-align: center;
+}
+.gp-page-jump-input:focus {
+  outline: none;
+  border-color: rgba(56, 189, 248, 0.65);
+}
+
+@media (max-width: 768px) {
+  .gp-pagination-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px;
+  }
+  .gp-pagination-info {
+    text-align: center;
+    font-size: 12.5px;
+  }
+  .gp-pagination-controls {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .gp-nav-buttons {
+    display: grid;
+    grid-template-columns: 40px 1fr auto 1fr 40px;
+    gap: 6px;
+    width: 100%;
+  }
+  .gp-page-btn {
+    height: 38px;
+    font-size: 13px;
+  }
+  .gp-page-indicator {
+    text-align: center;
+    padding: 0 6px;
+    font-size: 12.5px;
+  }
+  .gp-page-size-wrap,
+  .gp-page-jump-wrap {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .gp-page-size-select,
+  .gp-page-jump-input {
+    height: 36px;
+  }
+  .gp-page-jump-input {
+    flex: 1 1 auto;
+    max-width: 90px;
+  }
+}
 </style>
 
 <div class="game-portal-wrapper">
@@ -1879,6 +2043,31 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
   <section id="gameListContainer" aria-label="Games Catalog">
     <div class="game-cards-grid" id="gamesCardsGrid">
       <!-- Cards rendered dynamically -->
+    </div>
+    <div id="gpPaginationBar" class="gp-pagination-bar" style="display: none;" aria-label="Games pagination">
+      <div class="gp-pagination-info" id="gpPaginationInfo">Showing 0 to 0 of 0 games</div>
+      <div class="gp-pagination-controls">
+        <label class="gp-page-size-wrap">
+          <span>Per page:</span>
+          <select id="gpPageSizeSelect" class="gp-page-size-select" aria-label="Games per page">
+            <option value="24" selected>24</option>
+            <option value="48">48</option>
+            <option value="96">96</option>
+          </select>
+        </label>
+        <div class="gp-nav-buttons">
+          <button type="button" id="gpFirstBtn" class="gp-page-btn" title="First Page" aria-label="First Page">«</button>
+          <button type="button" id="gpPrevBtn" class="gp-page-btn" title="Previous Page" aria-label="Previous Page">‹ Prev</button>
+          <span class="gp-page-indicator" id="gpPageIndicator">Page 1 of 1</span>
+          <button type="button" id="gpNextBtn" class="gp-page-btn" title="Next Page" aria-label="Next Page">Next ›</button>
+          <button type="button" id="gpLastBtn" class="gp-page-btn" title="Last Page" aria-label="Last Page">»</button>
+        </div>
+        <div class="gp-page-jump-wrap">
+          <span>Jump:</span>
+          <input type="number" id="gpJumpInput" class="gp-page-jump-input" min="1" value="1" aria-label="Jump to page">
+          <button type="button" id="gpJumpBtn" class="gp-page-btn">Go</button>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -2114,7 +2303,9 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
   'use strict';
 
   // Injected server-side state
-  const ALL_GAMES         = <?= $safeGamesJson ?: '[]' ?>;
+  let CURRENT_PAGE_GAMES    = <?= $safeGamesJson ?: '[]' ?>;
+  let paginationState       = <?= $safePaginationJson ?: '{"page":1,"limit":48,"total":0,"total_pages":1,"library_total":0}' ?>;
+  let letterCountsMap       = <?= $safeLetterCountsJson ?: '{}' ?>;
   const ALL_CONSOLES      = <?= $safeConsolesJson ?: '[]' ?>;
   const ALL_CATEGORIES    = <?= $safeCategoriesJson ?: '[]' ?>;
   const ALL_SUBCATEGORIES = <?= $safeSubcategoriesJson ?: '[]' ?>;
@@ -2135,8 +2326,23 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
   let currentLanguageFilter     = <?= $initialLan ?>;
   let currentStatusFilter       = '<?= View::e($initialStatus) ?>';
   let currentSortAsc            = <?= $initialOrd === 'desc' ? 'false' : 'true' ?>;
+  let currentPage               = Number(paginationState.page) || 1;
+  let currentPageSize           = Number(paginationState.limit) || 24;
+  let activeFetchController     = null;
   let activeGame                = null;
   let activeDetailData          = null;
+
+  // Pagination DOM Elements
+  const gpPaginationBar         = document.getElementById('gpPaginationBar');
+  const gpPaginationInfo        = document.getElementById('gpPaginationInfo');
+  const gpPageSizeSelect        = document.getElementById('gpPageSizeSelect');
+  const gpFirstBtn              = document.getElementById('gpFirstBtn');
+  const gpPrevBtn               = document.getElementById('gpPrevBtn');
+  const gpPageIndicator         = document.getElementById('gpPageIndicator');
+  const gpNextBtn               = document.getElementById('gpNextBtn');
+  const gpLastBtn               = document.getElementById('gpLastBtn');
+  const gpJumpInput             = document.getElementById('gpJumpInput');
+  const gpJumpBtn               = document.getElementById('gpJumpBtn');
 
   // DOM Elements - Master Controls
   const gameSearchInput         = document.getElementById('gameSearchInput');
@@ -2238,16 +2444,14 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       const urlQ = urlParams.get('q') || urlParams.get('publisher');
       if (urlQ) {
         currentSearchQuery = urlQ.trim();
-      } else if (urlParams.get('publisher_id')) {
-        const pubId = Number(urlParams.get('publisher_id'));
-        const foundGame = ALL_GAMES.find(g => Number(g.publisher_id) === pubId && g.publisher_name);
-        if (foundGame && foundGame.publisher_name) {
-          currentSearchQuery = foundGame.publisher_name;
-        }
       }
       if (currentSearchQuery && gameSearchInput) {
         gameSearchInput.value = currentSearchQuery;
       }
+    }
+
+    if (gpPageSizeSelect) {
+      gpPageSizeSelect.value = String(currentPageSize);
     }
 
     if (gameSearchInput && gameSearchInput.value.trim() !== '') {
@@ -2286,11 +2490,8 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
   function setupAlphabetPills() {
     gameAlphabetPillRay.innerHTML = '';
 
-    const letterCounts = {};
-    ALL_GAMES.forEach(g => {
-      const k = getLeadingKey(g.title);
-      letterCounts[k] = (letterCounts[k] || 0) + 1;
-    });
+    const letterCounts = letterCountsMap || {};
+    const allCount = Number(letterCounts['ALL'] ?? paginationState.total ?? 0);
 
     const pills = ['ALL', '#'];
     for (let i = 65; i <= 90; i++) {
@@ -2314,7 +2515,7 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
         btn.className = 'game-alphabet-pill';
       }
 
-      const count = p === 'ALL' ? ALL_GAMES.length : (letterCounts[p] || 0);
+      const count = p === 'ALL' ? allCount : Number(letterCounts[p] || 0);
       if (p !== 'ALL' && count === 0) {
         btn.classList.add('disabled');
         btn.title = `No games beginning with ${p}`;
@@ -2373,6 +2574,16 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
    * Attaches interactive DOM listeners
    */
   function setupEventListeners() {
+    const applyFilterChange = () => {
+      currentPage = 1;
+      updateActiveFilterStyles();
+      if (currentMode === 'detail') {
+        setMode('list', { fetch: true, includeLetters: true });
+      } else {
+        fetchGamesPage(1, { includeLetters: true });
+      }
+    };
+
     // 1. Text Search Input with debouncing
     let searchTimeout = null;
     gameSearchInput.addEventListener('input', (e) => {
@@ -2382,14 +2593,8 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       clearTimeout(searchTimeout);
       searchTimeout = setTimeout(() => {
         currentSearchQuery = q.trim();
-        updateActiveFilterStyles();
-        if (currentMode === 'detail') {
-          setMode('list');
-        } else {
-          renderGamesList();
-          updateUrlState();
-        }
-      }, 150);
+        applyFilterChange();
+      }, 220);
     });
 
     // 2. Clear Search Button
@@ -2397,64 +2602,34 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       gameSearchInput.value = '';
       currentSearchQuery = '';
       gameClearSearchBtn.style.display = 'none';
-      updateActiveFilterStyles();
-      if (currentMode === 'detail') {
-        setMode('list');
-      } else {
-        renderGamesList();
-        updateUrlState();
-      }
+      applyFilterChange();
       gameSearchInput.focus();
     });
 
     // 3. Console Filter Dropdown
     gameConsoleFilter.addEventListener('change', (e) => {
       currentConsoleFilter = Number(e.target.value);
-      updateActiveFilterStyles();
-      if (currentMode === 'detail') {
-        setMode('list');
-      } else {
-        renderGamesList();
-        updateUrlState();
-      }
+      applyFilterChange();
     });
 
     // 4. Category Filter Dropdown
     gameCategoryFilter.addEventListener('change', (e) => {
       currentCategoryFilter = Number(e.target.value);
       setupSubcategoryCascade();
-      updateActiveFilterStyles();
-      if (currentMode === 'detail') {
-        setMode('list');
-      } else {
-        renderGamesList();
-        updateUrlState();
-      }
+      applyFilterChange();
     });
 
     // 5. Subcategory Filter Dropdown
     gameSubcategoryFilter.addEventListener('change', (e) => {
       currentSubcategoryFilter = Number(e.target.value);
-      updateActiveFilterStyles();
-      if (currentMode === 'detail') {
-        setMode('list');
-      } else {
-        renderGamesList();
-        updateUrlState();
-      }
+      applyFilterChange();
     });
 
     // 5b. Language Filter Dropdown
     if (gameLanguageFilter) {
       gameLanguageFilter.addEventListener('change', (e) => {
         currentLanguageFilter = Number(e.target.value);
-        updateActiveFilterStyles();
-        if (currentMode === 'detail') {
-          setMode('list');
-        } else {
-          renderGamesList();
-          updateUrlState();
-        }
+        applyFilterChange();
       });
     }
 
@@ -2462,13 +2637,7 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
     if (gameStatusFilter) {
       gameStatusFilter.addEventListener('change', (e) => {
         currentStatusFilter = e.target.value || 'all';
-        updateActiveFilterStyles();
-        if (currentMode === 'detail') {
-          setMode('list');
-        } else {
-          renderGamesList();
-          updateUrlState();
-        }
+        applyFilterChange();
       });
     }
 
@@ -2494,13 +2663,7 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       const pills = gameAlphabetPillRay.querySelectorAll('.game-alphabet-pill');
       pills.forEach(p => p.classList.toggle('active', p.dataset.letter === 'ALL'));
 
-      updateActiveFilterStyles();
-      if (currentMode === 'detail') {
-        setMode('list');
-      } else {
-        renderGamesList();
-        updateUrlState();
-      }
+      applyFilterChange();
     });
 
     // 7. Sort Order Toggle Button
@@ -2509,9 +2672,62 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       gameSortDirectionLabel.textContent = currentSortAsc ? 'A → Z' : 'Z → A';
       gameSortArrowIcon.textContent = currentSortAsc ? '▲' : '▼';
       gameSortArrowIcon.style.transform = currentSortAsc ? 'rotate(0deg)' : 'rotate(180deg)';
-      renderGamesList();
-      updateUrlState();
+      currentPage = 1;
+      fetchGamesPage(1);
     });
+
+    // 7b. Bottom Pagination Bar Controls
+    if (gpPageSizeSelect) {
+      gpPageSizeSelect.addEventListener('change', (e) => {
+        const newLimit = Number(e.target.value) || 48;
+        currentPageSize = newLimit;
+        fetchGamesPage(1, { scrollTop: true });
+      });
+    }
+    if (gpFirstBtn) {
+      gpFirstBtn.addEventListener('click', () => {
+        if (currentPage > 1) fetchGamesPage(1, { scrollTop: true });
+      });
+    }
+    if (gpPrevBtn) {
+      gpPrevBtn.addEventListener('click', () => {
+        if (currentPage > 1) fetchGamesPage(currentPage - 1, { scrollTop: true });
+      });
+    }
+    if (gpNextBtn) {
+      gpNextBtn.addEventListener('click', () => {
+        const totalPages = Number(paginationState.total_pages) || 1;
+        if (currentPage < totalPages) fetchGamesPage(currentPage + 1, { scrollTop: true });
+      });
+    }
+    if (gpLastBtn) {
+      gpLastBtn.addEventListener('click', () => {
+        const totalPages = Number(paginationState.total_pages) || 1;
+        if (currentPage < totalPages) fetchGamesPage(totalPages, { scrollTop: true });
+      });
+    }
+    const triggerJump = () => {
+      if (!gpJumpInput) return;
+      const totalPages = Number(paginationState.total_pages) || 1;
+      let target = parseInt(gpJumpInput.value, 10);
+      if (isNaN(target) || target < 1) target = 1;
+      if (target > totalPages) target = totalPages;
+      gpJumpInput.value = String(target);
+      if (target !== currentPage) {
+        fetchGamesPage(target, { scrollTop: true });
+      }
+    };
+    if (gpJumpBtn) {
+      gpJumpBtn.addEventListener('click', triggerJump);
+    }
+    if (gpJumpInput) {
+      gpJumpInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          triggerJump();
+        }
+      });
+    }
 
     // 8. Go Back Button in Detail Mode
     gameBtnGoBack.addEventListener('click', () => {
@@ -2541,8 +2757,8 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
           pills.forEach(p => p.classList.toggle('active', p.dataset.letter === 'ALL'));
 
           updateActiveFilterStyles();
-          setMode('list');
-          updateUrlState();
+          currentPage = 1;
+          setMode('list', { fetch: true });
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }
       });
@@ -2591,7 +2807,8 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
         pills.forEach(p => p.classList.toggle('active', p.dataset.letter === 'ALL'));
 
         updateActiveFilterStyles();
-        setMode('list');
+        currentPage = 1;
+        setMode('list', { fetch: true });
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     });
@@ -2624,7 +2841,8 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
         pills.forEach(p => p.classList.toggle('active', p.dataset.letter === 'ALL'));
 
         updateActiveFilterStyles();
-        setMode('list');
+        currentPage = 1;
+        setMode('list', { fetch: true });
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     });
@@ -2669,6 +2887,7 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
    */
   function onLetterSelected(letter) {
     currentLetter = letter;
+    currentPage = 1;
 
     const pills = gameAlphabetPillRay.querySelectorAll('.game-alphabet-pill');
     pills.forEach(p => {
@@ -2683,97 +2902,84 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
     updateActiveFilterStyles();
 
     if (currentMode === 'detail') {
-      setMode('list');
+      setMode('list', { fetch: true });
     } else {
-      renderGamesList();
-      updateUrlState();
+      fetchGamesPage(1);
     }
   }
 
   /**
-   * Filters and sorts games based on active state
+   * Fetches a paginated slice of games from the server API
    */
-  function getFilteredGames() {
-    let effectiveConsoleFilter = currentConsoleFilter;
-    if (currentConsoleFilter > 0) {
-      const selectedCon = ALL_CONSOLES.find(c => Number(c.id) === currentConsoleFilter);
-      if (selectedCon && Number(selectedCon.is_for_reference) === 1 && Number(selectedCon.master_reference_id) > 0) {
-        effectiveConsoleFilter = Number(selectedCon.master_reference_id);
-      }
+  async function fetchGamesPage(page = 1, { scrollTop = false, includeLetters = false } = {}) {
+    if (activeFetchController) {
+      activeFetchController.abort();
+    }
+    activeFetchController = new AbortController();
+
+    const params = new URLSearchParams();
+    params.set('page', String(Math.max(1, page)));
+    params.set('limit', String(currentPageSize));
+    params.set('letter', currentLetter || 'ALL');
+    if (currentSearchQuery) params.set('q', currentSearchQuery);
+    if (currentConsoleFilter > 0) params.set('console_id', String(currentConsoleFilter));
+    if (currentCategoryFilter > 0) params.set('category_id', String(currentCategoryFilter));
+    if (currentSubcategoryFilter > 0) params.set('subcategory_id', String(currentSubcategoryFilter));
+    if (currentLanguageFilter > 0) params.set('language_id', String(currentLanguageFilter));
+    if (currentStatusFilter && currentStatusFilter !== 'all') params.set('status', currentStatusFilter);
+    params.set('order', currentSortAsc ? 'asc' : 'desc');
+    if (includeLetters) params.set('include_letters', '1');
+
+    if (gamesCardsGrid) {
+      gamesCardsGrid.style.opacity = '0.55';
     }
 
-    return ALL_GAMES.filter(g => {
-      if (currentLetter !== 'ALL') {
-        const lead = getLeadingKey(g.title);
-        if (lead !== currentLetter) {
-          return false;
-        }
+    try {
+      const res = await fetch('/api/games-portal/games?' + params.toString(), {
+        signal: activeFetchController.signal,
+        headers: { 'Accept': 'application/json' }
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const payload = await res.json();
+      if (!payload || !payload.success) {
+        throw new Error('Invalid games portal API response');
       }
 
-      if (effectiveConsoleFilter > 0) {
-        if (Number(g.console_id) !== effectiveConsoleFilter) {
-          return false;
-        }
+      const body = (payload.data && typeof payload.data === 'object' && !Array.isArray(payload.data))
+        ? payload.data
+        : payload;
+
+      CURRENT_PAGE_GAMES = Array.isArray(body.data) ? body.data : [];
+      paginationState = {
+        page: Number(body.page) || 1,
+        limit: Number(body.limit) || currentPageSize,
+        total: Number(body.total) || 0,
+        total_pages: Number(body.total_pages) || 1,
+        library_total: Number(body.library_total ?? paginationState.library_total ?? 0),
+      };
+      currentPage = paginationState.page;
+      currentPageSize = paginationState.limit;
+      if (body.letter_counts && typeof body.letter_counts === 'object') {
+        letterCountsMap = body.letter_counts;
+        setupAlphabetPills();
       }
 
-      if (currentCategoryFilter > 0) {
-        if (Number(g.category_id) !== currentCategoryFilter) {
-          return false;
-        }
-      }
+      renderGamesList();
+      updateUrlState();
 
-      if (currentSubcategoryFilter > 0) {
-        if (Number(g.subcategory_id) !== currentSubcategoryFilter) {
-          return false;
-        }
+      if (scrollTop && gameSubnavRow) {
+        gameSubnavRow.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
-
-      if (currentLanguageFilter > 0) {
-        if (Number(g.language_id) !== currentLanguageFilter) {
-          return false;
-        }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      console.error('Failed to fetch paginated games:', err);
+    } finally {
+      if (gamesCardsGrid) {
+        gamesCardsGrid.style.opacity = '';
       }
-
-      if (currentStatusFilter === 'backlog') {
-        if (Number(g.in_collection) !== 1) {
-          return false;
-        }
-      } else if (currentStatusFilter === 'downloaded') {
-        if (Number(g.is_downloaded) !== 1 && Number(g.download_count) <= 0) {
-          return false;
-        }
-      } else if (currentStatusFilter === 'web_emulated') {
-        const conId = Number(g.console_id || 0);
-        const conObj = ALL_CONSOLES.find(c => Number(c.id) === conId);
-        const isEmulable = (Number(g.console_is_browser_emulable) === 1) ||
-          (conObj && (Number(conObj.is_browser_emulable) === 1 || conObj.is_browser_emulable === true)) ||
-          (conObj && Number(conObj.is_for_reference) === 1 && Number(conObj.master_reference_id) > 0 && (function() {
-            const master = ALL_CONSOLES.find(m => Number(m.id) === Number(conObj.master_reference_id));
-            return master && (Number(master.is_browser_emulable) === 1 || master.is_browser_emulable === true);
-          })());
-        if (!isEmulable) {
-          return false;
-        }
-      }
-
-      if (currentSearchQuery !== '') {
-        const q = currentSearchQuery.toLowerCase();
-        const title = (g.title || '').toLowerCase();
-        const pub = (g.publisher_name || '').toLowerCase();
-        const con = (g.console_name || '').toLowerCase();
-        const lang = (g.language_name || '').toLowerCase();
-        if (!title.includes(q) && !pub.includes(q) && !con.includes(q) && !lang.includes(q)) {
-          return false;
-        }
-      }
-
-      return true;
-    }).sort((a, b) => {
-      const titleA = (a.title || '').toLowerCase();
-      const titleB = (b.title || '').toLowerCase();
-      const cmp = titleA.localeCompare(titleB, undefined, { numeric: true, sensitivity: 'base' });
-      return currentSortAsc ? cmp : -cmp;
-    });
+    }
   }
 
   /**
@@ -2874,10 +3080,10 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
 
     activeGame.is_played = newPlayed;
     activeGame.is_won = newWon;
-    const inAll = ALL_GAMES.find(g => Number(g.id) === Number(activeGame.id));
-    if (inAll) {
-      inAll.is_played = newPlayed;
-      inAll.is_won = newWon;
+    const inPage = CURRENT_PAGE_GAMES.find(g => Number(g.id) === Number(activeGame.id));
+    if (inPage) {
+      inPage.is_played = newPlayed;
+      inPage.is_won = newWon;
     }
 
     await saveGameProgress(activeGame.id, newPlayed, newWon);
@@ -2905,9 +3111,9 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
     }
 
     activeGame.is_won = newWon;
-    const inAll = ALL_GAMES.find(g => Number(g.id) === Number(activeGame.id));
-    if (inAll) {
-      inAll.is_won = newWon;
+    const inPage = CURRENT_PAGE_GAMES.find(g => Number(g.id) === Number(activeGame.id));
+    if (inPage) {
+      inPage.is_won = newWon;
     }
 
     await saveGameProgress(activeGame.id, 1, newWon);
@@ -2953,13 +3159,13 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
     activeGame.last_download_date = nowIso;
     activeGame.global_download_count = Number(activeGame.global_download_count || 0) + 1;
 
-    // Update in ALL_GAMES cache
-    const inAll = ALL_GAMES.find(g => Number(g.id) === Number(activeGame.id));
-    if (inAll) {
-      inAll.is_downloaded = 1;
-      inAll.download_count = activeGame.download_count;
-      inAll.last_download_date = nowIso;
-      inAll.global_download_count = activeGame.global_download_count;
+    // Update in CURRENT_PAGE_GAMES cache
+    const inPage = CURRENT_PAGE_GAMES.find(g => Number(g.id) === Number(activeGame.id));
+    if (inPage) {
+      inPage.is_downloaded = 1;
+      inPage.download_count = activeGame.download_count;
+      inPage.last_download_date = nowIso;
+      inPage.global_download_count = activeGame.global_download_count;
     }
 
     // Reflect on UI
@@ -3024,23 +3230,34 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
   }
 
   /**
-   * Renders the List Mode: cards grid, status counters, and labels
+   * Renders the List Mode: cards grid, status counters, and bottom pagination
    */
   function renderGamesList() {
-    const filtered = getFilteredGames();
+    const pageGames = Array.isArray(CURRENT_PAGE_GAMES) ? CURRENT_PAGE_GAMES : [];
+    const totalMatching = Number(paginationState.total ?? pageGames.length);
+    const totalLibrary = Number(paginationState.library_total ?? totalMatching);
+    const page = Number(paginationState.page ?? currentPage) || 1;
+    const limit = Number(paginationState.limit ?? currentPageSize) || 48;
+    const totalPages = Math.max(1, Number(paginationState.total_pages ?? 1));
 
     let letterDisplay = currentLetter === 'ALL' ? 'All Games' : (currentLetter === '#' ? 'Letter "#"' : `Letter "${currentLetter}"`);
     if (currentSearchQuery) {
       letterDisplay += ` matching "${escapeHtml(currentSearchQuery)}"`;
     }
     gameSelectedLetterLabel.textContent = letterDisplay;
-    gameGamesCountLabel.textContent = `(${filtered.length} ${filtered.length === 1 ? 'game' : 'games'})`;
+    gameGamesCountLabel.textContent = `(${totalMatching.toLocaleString()} ${totalMatching === 1 ? 'game' : 'games'})`;
 
-    gameFilterStatsText.textContent = `Showing ${filtered.length.toLocaleString()} of ${ALL_GAMES.length.toLocaleString()} games`;
+    if (totalMatching === 0) {
+      gameFilterStatsText.textContent = `Showing 0 of ${totalLibrary.toLocaleString()} games`;
+    } else {
+      const startIdx = ((page - 1) * limit) + 1;
+      const endIdx = Math.min(totalMatching, startIdx + pageGames.length - 1);
+      gameFilterStatsText.textContent = `Showing ${startIdx.toLocaleString()}–${endIdx.toLocaleString()} of ${totalMatching.toLocaleString()} matching (${totalLibrary.toLocaleString()} total)`;
+    }
 
     gamesCardsGrid.innerHTML = '';
 
-    if (filtered.length === 0) {
+    if (pageGames.length === 0) {
       gamesCardsGrid.innerHTML = `
         <div class="game-empty-state">
           <span class="empty-icon">🔍</span>
@@ -3048,12 +3265,13 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
           <p style="font-size: 13px; margin: 0;">Try adjusting your keyword search, taxonomy filters, or alphabetical selection.</p>
         </div>
       `;
+      if (gpPaginationBar) gpPaginationBar.style.display = 'none';
       return;
     }
 
     const fragment = document.createDocumentFragment();
 
-    filtered.forEach(game => {
+    pageGames.forEach(game => {
       const card = document.createElement('div');
       card.className = 'game-card';
       card.tabIndex = 0;
@@ -3093,12 +3311,36 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
     });
 
     gamesCardsGrid.appendChild(fragment);
+
+    // Update bottom pagination bar
+    if (gpPaginationBar) {
+      gpPaginationBar.style.display = 'flex';
+      const startIdx = ((page - 1) * limit) + 1;
+      const endIdx = Math.min(totalMatching, startIdx + pageGames.length - 1);
+      if (gpPaginationInfo) {
+        gpPaginationInfo.textContent = `Showing ${startIdx.toLocaleString()} to ${endIdx.toLocaleString()} of ${totalMatching.toLocaleString()} games`;
+      }
+      if (gpPageSizeSelect && gpPageSizeSelect.value !== String(limit)) {
+        gpPageSizeSelect.value = String(limit);
+      }
+      if (gpPageIndicator) {
+        gpPageIndicator.textContent = `Page ${page.toLocaleString()} of ${totalPages.toLocaleString()}`;
+      }
+      if (gpFirstBtn) gpFirstBtn.disabled = page <= 1;
+      if (gpPrevBtn) gpPrevBtn.disabled = page <= 1;
+      if (gpNextBtn) gpNextBtn.disabled = page >= totalPages;
+      if (gpLastBtn) gpLastBtn.disabled = page >= totalPages;
+      if (gpJumpInput) {
+        gpJumpInput.max = String(totalPages);
+        gpJumpInput.value = String(page);
+      }
+    }
   }
 
   /**
    * Switches view mode: 'list' | 'detail'
    */
-  function setMode(mode) {
+  function setMode(mode, { fetch = false, includeLetters = false } = {}) {
     currentMode = mode;
 
     if (mode === 'list') {
@@ -3115,6 +3357,10 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       const pills = gameAlphabetPillRay.querySelectorAll('.game-alphabet-pill');
       pills.forEach(p => p.classList.toggle('active', p.dataset.letter === currentLetter));
 
+      if (fetch) {
+        fetchGamesPage(currentPage, { includeLetters });
+        return;
+      }
       renderGamesList();
     } else {
       gameListContainer.style.display = 'none';
@@ -3744,6 +3990,12 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       if (!currentSortAsc) {
         params.set('order', 'desc');
       }
+      if (currentPage > 1) {
+        params.set('page', String(currentPage));
+      }
+      if (currentPageSize !== 24) {
+        params.set('limit', String(currentPageSize));
+      }
     }
 
     const queryStr = params.toString();
@@ -3758,7 +4010,9 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       subcategory: currentSubcategoryFilter,
       language: currentLanguageFilter,
       status: currentStatusFilter,
-      sortAsc: currentSortAsc
+      sortAsc: currentSortAsc,
+      page: currentPage,
+      limit: currentPageSize
     }, '', newUrl);
   }
 
@@ -3776,6 +4030,8 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       currentLanguageFilter = state.language || 0;
       currentStatusFilter = state.status || 'all';
       currentSortAsc = state.sortAsc !== false;
+      currentPage = Number(state.page) || 1;
+      currentPageSize = Number(state.limit) || 48;
 
       gameSearchInput.value = currentSearchQuery;
       gameClearSearchBtn.style.display = currentSearchQuery ? 'block' : 'none';
@@ -3785,6 +4041,7 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       gameSubcategoryFilter.value = String(currentSubcategoryFilter);
       if (gameLanguageFilter) gameLanguageFilter.value = String(currentLanguageFilter);
       if (gameStatusFilter) gameStatusFilter.value = currentStatusFilter;
+      if (gpPageSizeSelect) gpPageSizeSelect.value = String(currentPageSize);
 
       const pills = gameAlphabetPillRay.querySelectorAll('.game-alphabet-pill');
       pills.forEach(p => p.classList.toggle('active', p.dataset.letter === currentLetter));
@@ -3792,13 +4049,11 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       updateActiveFilterStyles();
 
       if (state.mode === 'detail' && state.gameId) {
-        const found = ALL_GAMES.find(g => Number(g.id) === Number(state.gameId));
-        if (found) {
-          openGameDetail(found);
-          return;
-        }
+        const found = CURRENT_PAGE_GAMES.find(g => Number(g.id) === Number(state.gameId));
+        openGameDetail(found || { id: Number(state.gameId) });
+        return;
       }
-      setMode('list');
+      setMode('list', { fetch: true });
     } else {
       const urlParams = new URLSearchParams(window.location.search);
       currentSearchQuery = urlParams.get('q') || urlParams.get('publisher') || '';
@@ -3812,6 +4067,9 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       currentLanguageFilter = urlLan ? (Number(urlLan) || 0) : 0;
       const urlStatus = (urlParams.get('status') || urlParams.get('collection') || 'all').toLowerCase();
       currentStatusFilter = ['all', 'backlog', 'downloaded', 'web_emulated'].includes(urlStatus) ? urlStatus : 'all';
+      currentPage = Math.max(1, Number(urlParams.get('page')) || 1);
+      const urlLimit = Number(urlParams.get('limit')) || 24;
+      currentPageSize = [24, 48, 96].includes(urlLimit) ? urlLimit : 24;
 
       gameSearchInput.value = currentSearchQuery;
       gameClearSearchBtn.style.display = currentSearchQuery ? 'block' : 'none';
@@ -3821,10 +4079,10 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       gameSubcategoryFilter.value = String(currentSubcategoryFilter);
       if (gameLanguageFilter) gameLanguageFilter.value = String(currentLanguageFilter);
       if (gameStatusFilter) gameStatusFilter.value = currentStatusFilter;
+      if (gpPageSizeSelect) gpPageSizeSelect.value = String(currentPageSize);
 
       updateActiveFilterStyles();
-      setMode('list');
-      renderGamesList();
+      setMode('list', { fetch: true });
     }
   }
 

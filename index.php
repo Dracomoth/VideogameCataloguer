@@ -146,6 +146,42 @@ $router->get('/game_portal', function () {
 });
 
 // Games Portal API Routes
+$router->get('/api/games-portal/games', function (array $req) {
+    \Vault\Auth\Auth::requireAccess('games_portal', 'read');
+    $query = $req['query'] ?? $_GET;
+    $page = max(1, (int)($query['page'] ?? 1));
+    $limit = max(1, min(200, (int)($query['limit'] ?? 24)));
+    $sortAsc = strtolower(trim((string)($query['order'] ?? 'asc'))) !== 'desc';
+    $includeLetters = !empty($query['include_letters']) && (string)$query['include_letters'] !== '0';
+
+    $filters = [
+        'letter'         => (string)($query['letter'] ?? 'ALL'),
+        'q'              => (string)($query['q'] ?? ''),
+        'console_id'     => (int)($query['console_id'] ?? 0),
+        'category_id'    => (int)($query['category_id'] ?? 0),
+        'subcategory_id' => (int)($query['subcategory_id'] ?? 0),
+        'language_id'    => (int)($query['language_id'] ?? 0),
+        'status'         => (string)($query['status'] ?? 'all'),
+    ];
+
+    $repo = new \Vault\Repositories\GameRepository();
+    $playerId = (int)(\Vault\Auth\Auth::id() ?? 1);
+    $result = $repo->getGamePortalPaginated($playerId, $page, $limit, $filters, $sortAsc, false);
+    $letterCounts = $includeLetters ? $repo->getGamePortalLetterCounts($playerId, $filters) : null;
+
+    $payload = [
+        'data'        => $result['data'],
+        'total'       => $result['total'],
+        'page'        => $result['page'],
+        'limit'       => $result['limit'],
+        'total_pages' => $result['total_pages'],
+    ];
+    if ($letterCounts !== null) {
+        $payload['letter_counts'] = $letterCounts;
+    }
+
+    Response::json($payload);
+});
 $router->get('/api/games-portal/game/{id}', function (array $req) {
     \Vault\Auth\Auth::requireAccess('games_portal', 'read');
     $id = (int)($req['params']['id'] ?? 0);

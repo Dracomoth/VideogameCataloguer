@@ -981,6 +981,262 @@ final class GameRepository
     }
 
     /**
+     * Builds the WHERE clause and bound parameters for Games Portal queries.
+     *
+     * @param int|null $playerId
+     * @param array<string, mixed> $filters
+     * @param bool $includeLetter
+     * @return array{where: string, params: array<string, mixed>, needsPlayerJoin: bool}
+     */
+    private function buildGamePortalWhereClause(?int $playerId, array $filters, bool $includeLetter = true): array
+    {
+        $conditions = [];
+        $params = [];
+        $needsPlayerJoin = false;
+
+        if ($includeLetter) {
+            $letter = strtoupper(trim((string)($filters['letter'] ?? 'ALL')));
+            if ($letter === '#') {
+                $conditions[] = "UPPER(LEFT(TRIM(g.title), 1)) NOT BETWEEN 'A' AND 'Z'";
+            } elseif (strlen($letter) === 1 && $letter >= 'A' && $letter <= 'Z') {
+                $conditions[] = "UPPER(LEFT(TRIM(g.title), 1)) = :letter";
+                $params[':letter'] = $letter;
+            }
+        }
+
+        $q = trim((string)($filters['q'] ?? ''));
+        if ($q !== '') {
+            $like = '%' . $q . '%';
+            $conditions[] = "(g.title LIKE :q1 OR pub.name LIKE :q2 OR c.name LIKE :q3 OR lang.name LIKE :q4)";
+            $params[':q1'] = $like;
+            $params[':q2'] = $like;
+            $params[':q3'] = $like;
+            $params[':q4'] = $like;
+        }
+
+        $consoleId = (int)($filters['console_id'] ?? 0);
+        if ($consoleId > 0) {
+            $consoleRow = Database::fetchOne(
+                "SELECT is_for_reference, master_reference_id FROM `consoles` WHERE id = :id",
+                [':id' => $consoleId]
+            );
+            if ($consoleRow && (int)($consoleRow['is_for_reference'] ?? 0) === 1 && (int)($consoleRow['master_reference_id'] ?? 0) > 0) {
+                $consoleId = (int)$consoleRow['master_reference_id'];
+            }
+            $conditions[] = "g.console_id = :console_id";
+            $params[':console_id'] = $consoleId;
+        }
+
+        $categoryId = (int)($filters['category_id'] ?? 0);
+        if ($categoryId > 0) {
+            $conditions[] = "g.category_id = :category_id";
+            $params[':category_id'] = $categoryId;
+        }
+
+        $subcategoryId = (int)($filters['subcategory_id'] ?? 0);
+        if ($subcategoryId > 0) {
+            $conditions[] = "g.subcategory_id = :subcategory_id";
+            $params[':subcategory_id'] = $subcategoryId;
+        }
+
+        $languageId = (int)($filters['language_id'] ?? 0);
+        if ($languageId > 0) {
+            $conditions[] = "g.language_id = :language_id";
+            $params[':language_id'] = $languageId;
+        }
+
+        $status = strtolower(trim((string)($filters['status'] ?? 'all')));
+        if ($status === 'backlog') {
+            $conditions[] = "g.in_collection = 1";
+        } elseif ($status === 'downloaded') {
+            $needsPlayerJoin = true;
+            $conditions[] = "(COALESCE(pg.is_downloaded, 0) = 1 OR COALESCE(pg.download_count, 0) > 0)";
+        } elseif ($status === 'web_emulated') {
+            $conditions[] = "(COALESCE(c.is_browser_emulable, 0) = 1 OR (COALESCE(c.is_for_reference, 0) = 1 AND COALESCE(c.master_reference_id, 0) > 0 AND EXISTS (SELECT 1 FROM `consoles` mc WHERE mc.id = c.master_reference_id AND mc.is_browser_emulable = 1)))";
+        }
+
+        $whereSql = !empty($conditions) ? ('WHERE ' . implode(' AND ', $conditions)) : '';
+        return [
+            'where' => $whereSql,
+            'params' => $params,
+            'needsPlayerJoin' => $needsPlayerJoin,
+        ];
+    }
+
+    /**
+     * Retrieves paginated games for the Games Portal list view.
+     *
+     * @param int|null $playerId
+     * @param int $page
+     * @param int $limit
+     * @param array<string, mixed> $filters
+     * @param bool $sortAsc
+     * @param bool $includeLibraryTotal
+     * @return array{data: array<int, array<string, mixed>>, total: int, library_total: int, page: int, limit: int, total_pages: int}
+     */
+    public function getGamePortalPaginated(
+        ?int $playerId = null,
+        int $page = 1,
+        int $limit = 24,
+        array $filters = [],
+        bool $sortAsc = true,
+        bool $includeLibraryTotal = true
+    ): array {
+        $page = max(1, $page);
+        $limit = max(1, min(200, $limit));
+        $offset = ($page - 1) * $limit;
+
+        $built = $this->buildGamePortalWhereClause($playerId, $filters, true);
+        $whereSql = $built['where'];
+        $params = $built['params'];
+
+        $playerJoinSql = "LEFT JOIN `player_games` pg ON pg.game_id = g.id AND pg.player_id = :player_id";
+        $countJoins = "
+            LEFT JOIN `consoles` c ON c.id = g.console_id
+            LEFT JOIN `publishers` pub ON pub.id = g.publisher_id
+            LEFT JOIN `languages` lang ON lang.id = g.language_id
+        ";
+        $countParams = $params;
+        if ($built['needsPlayerJoin']) {
+            $countJoins .= "\n            {$playerJoinSql}";
+            $countParams[':player_id'] = $playerId;
+        }
+
+        $total = (int)Database::fetchColumn(
+            "SELECT COUNT(*) FROM `games` g {$countJoins} {$whereSql}",
+            $countParams
+        );
+
+        if (!$includeLibraryTotal) {
+            $libraryTotal = $total;
+        } elseif ($whereSql === '') {
+            $libraryTotal = $total;
+        } else {
+            $libraryTotal = (int)Database::fetchColumn("SELECT COUNT(*) FROM `games`");
+        }
+
+        $totalPages = max(1, (int)ceil($total / $limit));
+        if ($page > $totalPages) {
+            $page = $totalPages;
+            $offset = ($page - 1) * $limit;
+        }
+
+        $orderDir = $sortAsc ? 'ASC' : 'DESC';
+        $dataParams = $params;
+        $dataParams[':player_id'] = $playerId;
+
+        $sql = "
+            SELECT
+                g.id,
+                g.title,
+                g.console_id,
+                g.category_id,
+                g.subcategory_id,
+                g.publisher_id,
+                g.language_id,
+                g.is_translation,
+                g.uses_custom_core,
+                g.custom_core,
+                g.year,
+                g.in_collection,
+                g.boxart_path,
+                g.screenshot_path,
+                g.created,
+                g.updated,
+                c.name AS console_name,
+                c.is_browser_emulable AS console_is_browser_emulable,
+                c.web_core AS console_web_core,
+                cat.name AS category_name,
+                sub.name AS subcategory_name,
+                pub.name AS publisher_name,
+                lang.name AS language_name,
+                COALESCE(pg.is_downloaded, 0) AS is_downloaded,
+                COALESCE(pg.download_count, 0) AS download_count,
+                pg.last_download_date,
+                COALESCE(pg.is_played, 0) AS is_played,
+                COALESCE(pg.is_won, 0) AS is_won
+            FROM `games` g
+            LEFT JOIN `consoles` c ON c.id = g.console_id
+            LEFT JOIN `categories` cat ON cat.id = g.category_id
+            LEFT JOIN `subcategories` sub ON sub.id = g.subcategory_id
+            LEFT JOIN `publishers` pub ON pub.id = g.publisher_id
+            LEFT JOIN `languages` lang ON lang.id = g.language_id
+            {$playerJoinSql}
+            {$whereSql}
+            ORDER BY g.title {$orderDir}, g.id {$orderDir}
+            LIMIT {$limit} OFFSET {$offset}
+        ";
+
+        $rows = Database::fetchAll($sql, $dataParams);
+        $data = array_map(function (array $row): array {
+            return $this->formatGameRecord($row);
+        }, $rows);
+
+        return [
+            'data'          => $data,
+            'total'         => $total,
+            'library_total' => $libraryTotal,
+            'page'          => $page,
+            'limit'         => $limit,
+            'total_pages'   => $totalPages,
+        ];
+    }
+
+    /**
+     * Retrieves alphabet pill counts for Games Portal (ignoring the letter filter itself).
+     *
+     * @param int|null $playerId
+     * @param array<string, mixed> $filters
+     * @return array<string, int>
+     */
+    public function getGamePortalLetterCounts(?int $playerId = null, array $filters = []): array
+    {
+        $built = $this->buildGamePortalWhereClause($playerId, $filters, false);
+        $whereSql = $built['where'];
+        $params = $built['params'];
+
+        $joins = "
+            LEFT JOIN `consoles` c ON c.id = g.console_id
+            LEFT JOIN `publishers` pub ON pub.id = g.publisher_id
+            LEFT JOIN `languages` lang ON lang.id = g.language_id
+        ";
+        if ($built['needsPlayerJoin']) {
+            $joins .= "\n            LEFT JOIN `player_games` pg ON pg.game_id = g.id AND pg.player_id = :player_id";
+            $params[':player_id'] = $playerId;
+        }
+
+        $sql = "
+            SELECT
+                CASE
+                    WHEN UPPER(LEFT(TRIM(g.title), 1)) BETWEEN 'A' AND 'Z' THEN UPPER(LEFT(TRIM(g.title), 1))
+                    ELSE '#'
+                END AS letter_key,
+                COUNT(*) AS cnt
+            FROM `games` g
+            {$joins}
+            {$whereSql}
+            GROUP BY letter_key
+        ";
+
+        $rows = Database::fetchAll($sql, $params);
+        $counts = ['ALL' => 0, '#' => 0];
+        foreach (range('A', 'Z') as $ch) {
+            $counts[$ch] = 0;
+        }
+        foreach ($rows as $r) {
+            $key = (string)($r['letter_key'] ?? '#');
+            $cnt = (int)($r['cnt'] ?? 0);
+            if (!isset($counts[$key])) {
+                $key = '#';
+            }
+            $counts[$key] += $cnt;
+            $counts['ALL'] += $cnt;
+        }
+
+        return $counts;
+    }
+
+    /**
      * Retrieves random games from a specific console (excluding given game ID if provided).
      *
      * @param int $consoleId
