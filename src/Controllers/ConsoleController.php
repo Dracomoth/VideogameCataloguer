@@ -118,6 +118,7 @@ final class ConsoleController
                 Response::json([
                     'id'      => $newId,
                     'message' => $msg,
+                    'console' => $this->repo->getById($newId),
                 ]);
             }
 
@@ -155,6 +156,7 @@ final class ConsoleController
                 Response::json([
                     'id'      => $id,
                     'message' => $msg,
+                    'console' => $this->repo->getById($id),
                 ]);
             }
 
@@ -189,6 +191,7 @@ final class ConsoleController
                 Response::json([
                     'id'      => $id,
                     'message' => $msg,
+                    'console' => $this->repo->getById($id),
                 ]);
             }
 

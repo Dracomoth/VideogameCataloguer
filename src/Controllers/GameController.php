@@ -54,7 +54,9 @@ final class GameController
     {
         Auth::requireAccess('games', 'read');
 
-        $games         = $this->repo->getAll();
+        $paged         = $this->repo->getPaginated(1, 25);
+        $games         = $paged['games'];
+        $totalGames    = $paged['total'];
         $consoles      = $this->consoleRepo->getPlayableConsoles();
         $categories    = $this->categoryRepo->getAll();
         $subcategories = $this->subcategoryRepo->getAll();
@@ -70,6 +72,7 @@ final class GameController
             'pageTitle'     => 'Games Cataloguer',
             'activeNav'     => 'games',
             'games'         => $games,
+            'totalGames'    => $totalGames,
             'consoles'      => $consoles,
             'categories'    => $categories,
             'subcategories' => $subcategories,
@@ -93,6 +96,28 @@ final class GameController
     public function apiList(array $request): void
     {
         Auth::requireAccess('games', 'read');
+
+        $q = $request['query'] ?? [];
+        if (isset($q['page']) || isset($q['limit'])) {
+            $page = max(1, (int)($q['page'] ?? 1));
+            $limit = max(1, min(100, (int)($q['limit'] ?? 25)));
+            $filters = [
+                'q'           => (string)($q['q'] ?? ''),
+                'console_id'  => $q['console_id'] ?? '',
+                'category_id' => $q['category_id'] ?? '',
+            ];
+            $sortCol = isset($q['sort']) && $q['sort'] !== '' ? (string)$q['sort'] : null;
+            $sortDir = isset($q['dir']) ? (string)$q['dir'] : 'desc';
+
+            $paged = $this->repo->getPaginated($page, $limit, $filters, $sortCol, $sortDir);
+            Response::json([
+                'games'     => $paged['games'],
+                'total'     => $paged['total'],
+                'page'      => $paged['page'],
+                'limit'     => $paged['limit'],
+                'can_write' => Auth::canWrite('games'),
+            ]);
+        }
 
         $games         = $this->repo->getAll();
         $consoles      = $this->consoleRepo->getPlayableConsoles();
@@ -146,6 +171,7 @@ final class GameController
                 Response::json([
                     'id'      => $newId,
                     'message' => $msg,
+                    'game'    => $this->repo->getById($newId),
                 ]);
             }
 
@@ -183,6 +209,7 @@ final class GameController
                 Response::json([
                     'id'      => $id,
                     'message' => $msg,
+                    'game'    => $this->repo->getById($id),
                 ]);
             }
 
@@ -217,6 +244,7 @@ final class GameController
                 Response::json([
                     'id'      => $id,
                     'message' => $msg,
+                    'game'    => $this->repo->getById($id),
                 ]);
             }
 

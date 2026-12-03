@@ -1980,8 +1980,29 @@ async function handleSave(e) {
     document.getElementById('deleteMappingRogAlly').value = '0';
 
     const targetId = isUpdate ? parseInt(id, 10) : parseInt(payload.id || (payload.data && payload.data.id), 10);
-    // Reload latest dataset from API and re-select record
-    await reloadGridData(targetId);
+    const savedConsole = payload.console || null;
+
+    if (savedConsole && Number(savedConsole.id) > 0) {
+      const idx = consolesList.findIndex(c => Number(c.id) === Number(savedConsole.id));
+      if (idx >= 0) {
+        consolesList[idx] = savedConsole;
+      } else {
+        consolesList.unshift(savedConsole);
+      }
+      mapConsolesDataset(consolesList);
+      const grid = document.getElementById('consolesGrid');
+      if (grid) {
+        grid.selectedId = targetId;
+        grid.data = [...consolesList];
+        grid.navigateToId(targetId);
+      }
+      selectConsole(targetId);
+      if (typeof window.refreshHeaderTelemetry === 'function') {
+        window.refreshHeaderTelemetry();
+      }
+    } else {
+      await reloadGridData(targetId);
+    }
   } catch (err) {
     showToast(err.message, 'error');
   } finally {

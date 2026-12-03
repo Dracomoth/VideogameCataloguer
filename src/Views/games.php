@@ -870,6 +870,16 @@ if (!defined('APP_INIT')) {
  * Master-Detail Games Cataloguer Controller Script
  */
 let gamesList = [];
+let totalGamesCount = <?= (int)($totalGames ?? count($games)) ?>;
+let currentGridState = {
+  page: 1,
+  pageSize: 25,
+  search: '',
+  filters: {},
+  sortColumn: null,
+  sortDirection: 'desc'
+};
+let activePageFetchController = null;
 let consolesList = [];
 let categoriesList = [];
 let subcategoriesList = [];
@@ -984,9 +994,15 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     ];
 
-    grid.data = gamesList;
+    grid.serverSide = true;
+    grid.setServerData(gamesList, totalGamesCount, 1);
 
-    // 3. Row selection listener: populates persistent left-hand form
+    // 3. Server-side pagination, search, filter, and sort listener
+    grid.addEventListener('server-query', (e) => {
+      loadGamesPage(e.detail || {});
+    });
+
+    // 4. Row selection listener: populates persistent left-hand form
     grid.addEventListener('row-click', (e) => {
       const row = e.detail.row;
       if (row && row.id !== undefined) {
@@ -1881,9 +1897,28 @@ async function handleSave(e) {
     document.getElementById('deleteBoxart').value = '0';
     document.getElementById('deleteScreenshot').value = '0';
 
-    // Reload latest dataset from API with cache-busting and re-select record
+    // Reload only the affected record / current 25-row page instead of the entire catalog
     const targetId = isUpdate ? parseInt(id, 10) : parseInt(payload.id, 10);
-    await reloadGridData(targetId);
+    const savedGame = payload.game || null;
+
+    if (isUpdate && savedGame) {
+      const idx = gamesList.findIndex(g => Number(g.id) === Number(targetId));
+      if (idx >= 0) {
+        gamesList[idx] = savedGame;
+      }
+      const grid = document.getElementById('gamesGrid');
+      if (grid) {
+        grid.selectedId = targetId;
+        grid.setServerData(gamesList, totalGamesCount, currentGridState.page);
+      }
+      selectGame(targetId);
+      syncRowHighlight();
+      if (typeof window.refreshHeaderTelemetry === 'function') {
+        window.refreshHeaderTelemetry();
+      }
+    } else {
+      await loadGamesPage({ page: isUpdate ? currentGridState.page : 1 }, targetId);
+    }
   } catch (err) {
     showToast(err.message, 'error');
   } finally {
@@ -1927,9 +1962,7 @@ async function handleDelete() {
     showToast(payload.message || 'Game deleted successfully.', 'success');
 
     resetForm();
-    const grid = document.getElementById('gamesGrid');
-    if (grid) grid.resetPagination();
-    await reloadGridData(null);
+    await loadGamesPage({ page: currentGridState.page }, null);
   } catch (err) {
     showToast(err.message, 'error');
     deleteBtn.disabled = false;
@@ -1986,55 +2019,90 @@ function computeCollectionBadge(row) {
 }
 
 /**
- * Reloads games list from API with anti-caching headers and query timestamp,
- * updates the <data-grid>, and focuses/selects the target record.
+ * Loads a single server-paginated slice from /api/games (25/50/100 rows) and updates <data-grid>.
  */
-async function reloadGridData(selectTargetId = null) {
+async function loadGamesPage(overrides = {}, selectTargetId = null) {
+  if (overrides.page !== undefined) currentGridState.page = Math.max(1, parseInt(overrides.page, 10) || 1);
+  if (overrides.pageSize !== undefined) currentGridState.pageSize = Math.max(1, parseInt(overrides.pageSize, 10) || 25);
+  if (overrides.search !== undefined) currentGridState.search = String(overrides.search || '');
+  if (overrides.filters !== undefined) currentGridState.filters = { ...overrides.filters };
+  if (overrides.sortColumn !== undefined) currentGridState.sortColumn = overrides.sortColumn;
+  if (overrides.sortDirection !== undefined) currentGridState.sortDirection = overrides.sortDirection || 'desc';
+
+  if (activePageFetchController) {
+    try { activePageFetchController.abort(); } catch (_) {}
+  }
+  activePageFetchController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+
+  const params = new URLSearchParams({
+    page: String(currentGridState.page),
+    limit: String(currentGridState.pageSize),
+    _t: String(Date.now())
+  });
+  if (currentGridState.search.trim() !== '') {
+    params.set('q', currentGridState.search.trim());
+  }
+  if (currentGridState.filters.console_id && currentGridState.filters.console_id !== 'all') {
+    params.set('console_id', String(currentGridState.filters.console_id));
+  }
+  if (currentGridState.filters.category_id && currentGridState.filters.category_id !== 'all') {
+    params.set('category_id', String(currentGridState.filters.category_id));
+  }
+  if (currentGridState.sortColumn) {
+    params.set('sort', currentGridState.sortColumn);
+    params.set('dir', currentGridState.sortDirection || 'asc');
+  }
+
   try {
-    const res = await fetch(`/api/games?_t=${Date.now()}`, {
+    const fetchOpts = {
       cache: 'no-store',
       headers: {
         'Accept': 'application/json',
         'Cache-Control': 'no-cache',
         'Pragma': 'no-cache'
       }
-    });
-    if (!res.ok) throw new Error('Failed to refresh games list.');
+    };
+    if (activePageFetchController) {
+      fetchOpts.signal = activePageFetchController.signal;
+    }
+
+    const res = await fetch(`/api/games?${params.toString()}`, fetchOpts);
+    if (!res.ok) throw new Error('Failed to load games page.');
 
     const json = await res.json();
     const data = json.data || json;
 
     gamesList = Array.isArray(data.games) ? data.games : [];
-    if (Array.isArray(data.consoles)) consolesList = data.consoles;
-    if (Array.isArray(data.categories)) categoriesList = data.categories;
-    if (Array.isArray(data.subcategories)) subcategoriesList = data.subcategories;
+    totalGamesCount = (data.total !== undefined) ? Number(data.total) : gamesList.length;
+    if (data.page !== undefined) {
+      currentGridState.page = Number(data.page) || 1;
+    }
 
     const grid = document.getElementById('gamesGrid');
     if (grid) {
-      if (selectTargetId !== null && selectTargetId > 0) {
-        grid.selectedId = selectTargetId;
-      } else {
-        grid.selectedId = null;
-      }
-      grid.data = [...gamesList];
-      if (selectTargetId !== null && selectTargetId > 0) {
-        grid.navigateToId(selectTargetId);
-      }
+      grid.selectedId = (selectTargetId !== null && selectTargetId > 0) ? selectTargetId : selectedId;
+      grid.setServerData(gamesList, totalGamesCount, currentGridState.page);
     }
 
     if (selectTargetId !== null && selectTargetId > 0) {
       selectGame(selectTargetId);
-      syncRowHighlight();
-    } else {
-      syncRowHighlight();
     }
+    syncRowHighlight();
 
     if (typeof window.refreshHeaderTelemetry === 'function') {
       window.refreshHeaderTelemetry();
     }
   } catch (err) {
-    console.error('Error reloading grid data:', err);
+    if (err && err.name === 'AbortError') return;
+    console.error('Error loading games page:', err);
   }
+}
+
+/**
+ * Compatibility wrapper: reloads only the current paginated slice.
+ */
+async function reloadGridData(selectTargetId = null) {
+  return loadGamesPage({ page: currentGridState.page }, selectTargetId);
 }
 
 /**

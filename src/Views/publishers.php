@@ -700,9 +700,26 @@ async function handleSave(e) {
     const payload = result.data || result;
     showToast(payload.message || 'Saved successfully.', 'success');
 
-    // Reload latest dataset from API and re-select record
     const targetId = isUpdate ? parseInt(id, 10) : parseInt(payload.id || (payload.data && payload.data.id), 10);
-    await reloadGridData(targetId);
+    const savedPublisher = payload.publisher || null;
+
+    if (savedPublisher && Number(savedPublisher.id) > 0) {
+      const idx = publishersList.findIndex(p => Number(p.id) === Number(savedPublisher.id));
+      if (idx >= 0) {
+        publishersList[idx] = savedPublisher;
+      } else {
+        publishersList.unshift(savedPublisher);
+      }
+      const grid = document.getElementById('publishersGrid');
+      if (grid) {
+        grid.selectedId = targetId;
+        grid.data = [...publishersList];
+        grid.navigateToId(targetId);
+      }
+      selectPublisher(targetId);
+    } else {
+      await reloadGridData(targetId);
+    }
   } catch (err) {
     showToast(err.message, 'error');
   } finally {

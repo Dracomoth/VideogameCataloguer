@@ -50,6 +50,8 @@ class DataGrid extends HTMLElement {
     this._sortDirection = 'asc'; // 'asc' | 'desc'
     this._customFilters = [];
     this._selectedId = null;
+    this._serverSide = false;
+    this._serverTotal = 0;
 
     // Unique component ID for element scoping
     this._uid = 'vg_' + Math.random().toString(36).substring(2, 9);
@@ -112,6 +114,59 @@ class DataGrid extends HTMLElement {
     this._applyDataPipeline();
   }
 
+  get serverSide() {
+    return this._serverSide;
+  }
+
+  set serverSide(val) {
+    this._serverSide = Boolean(val);
+  }
+
+  get serverTotal() {
+    return this._serverTotal;
+  }
+
+  set serverTotal(val) {
+    const num = parseInt(val, 10);
+    this._serverTotal = isNaN(num) ? 0 : Math.max(0, num);
+  }
+
+  /**
+   * Populates a single server-paginated slice without running client-side search/filter/sort.
+   */
+  setServerData(items, totalRecords, page = null) {
+    this._rawData = Array.isArray(items) ? items : [];
+    this._filteredData = this._rawData;
+    const numTotal = parseInt(totalRecords, 10);
+    this._serverTotal = isNaN(numTotal) ? this._rawData.length : Math.max(0, numTotal);
+    if (page !== null && page !== undefined) {
+      const p = parseInt(page, 10);
+      if (!isNaN(p) && p >= 1) {
+        this._currentPage = p;
+      }
+    }
+    const maxPages = this.totalPages;
+    if (this._currentPage > maxPages) {
+      this._currentPage = maxPages;
+    }
+    this._updateBodyAndPagination();
+    this._highlightSelectedRow();
+  }
+
+  _dispatchServerQuery() {
+    this.dispatchEvent(new CustomEvent('server-query', {
+      bubbles: true,
+      detail: {
+        page: this._currentPage,
+        pageSize: this._pageSize,
+        search: this._searchQuery,
+        filters: { ...this._activeFilters },
+        sortColumn: this._sortColumn,
+        sortDirection: this._sortDirection
+      }
+    }));
+  }
+
   /**
    * Explicitly resets pagination to page 1 and clears selection (used on record deletion).
    */
@@ -130,7 +185,11 @@ class DataGrid extends HTMLElement {
     if (!isNaN(val) && val > 0) {
       this._pageSize = val;
       this._currentPage = 1;
-      this._applyDataPipeline();
+      if (this._serverSide) {
+        this._dispatchServerQuery();
+      } else {
+        this._applyDataPipeline();
+      }
     }
   }
 
@@ -148,6 +207,11 @@ class DataGrid extends HTMLElement {
   // =========================================================================
 
   _applyDataPipeline() {
+    if (this._serverSide) {
+      this._filteredData = [...this._rawData];
+      this._updateBodyAndPagination();
+      return;
+    }
     let result = [...this._rawData];
 
     // 1. Global text search
@@ -232,7 +296,7 @@ class DataGrid extends HTMLElement {
   }
 
   get totalRecords() {
-    return this._filteredData.length;
+    return this._serverSide ? this._serverTotal : this._filteredData.length;
   }
 
   get totalPages() {
@@ -240,6 +304,9 @@ class DataGrid extends HTMLElement {
   }
 
   get paginatedRows() {
+    if (this._serverSide) {
+      return this._filteredData;
+    }
     const start = (this._currentPage - 1) * this._pageSize;
     return this._filteredData.slice(start, start + this._pageSize);
   }
@@ -252,16 +319,20 @@ class DataGrid extends HTMLElement {
     const target = Math.max(1, Math.min(page, this.totalPages));
     if (target !== this._currentPage || force) {
       this._currentPage = target;
-      this._updateBodyAndPagination();
-      this.dispatchEvent(new CustomEvent('page-change', {
-        bubbles: true,
-        detail: {
-          page: this._currentPage,
-          pageSize: this._pageSize,
-          totalPages: this.totalPages,
-          totalRecords: this.totalRecords
-        }
-      }));
+      if (this._serverSide) {
+        this._dispatchServerQuery();
+      } else {
+        this._updateBodyAndPagination();
+        this.dispatchEvent(new CustomEvent('page-change', {
+          bubbles: true,
+          detail: {
+            page: this._currentPage,
+            pageSize: this._pageSize,
+            totalPages: this.totalPages,
+            totalRecords: this.totalRecords
+          }
+        }));
+      }
     }
   }
 
@@ -432,7 +503,7 @@ class DataGrid extends HTMLElement {
 
     const rows = this.paginatedRows;
     const total = this.totalRecords;
-    const rawTotal = this._rawData.length;
+    const rawTotal = this._serverSide ? this._serverTotal : this._rawData.length;
 
     // 1. Render Table Rows
     if (rows.length === 0) {
@@ -455,7 +526,7 @@ class DataGrid extends HTMLElement {
         const isSelected = this._selectedId !== null && this._selectedId !== undefined && this._selectedId !== '' &&
           (row && row.id !== undefined && (Number(row.id) === Number(this._selectedId) || String(row.id) === String(this._selectedId)));
         return `
-          <tr data-row-index="${absoluteIndex}" class="${isSelected ? 'vault-grid-row-selected active' : ''}">
+          <tr data-row-index="${absoluteIndex}" data-local-index="${idx}" class="${isSelected ? 'vault-grid-row-selected active' : ''}">
             ${this._columns.map(col => {
               const align = col.align ? `text-align: ${col.align};` : '';
               return `
@@ -475,8 +546,8 @@ class DataGrid extends HTMLElement {
         telemetry.innerHTML = `<span>Showing <strong>0</strong> entries</span>`;
       } else {
         const start = (this._currentPage - 1) * this._pageSize + 1;
-        const end = Math.min(this._currentPage * this._pageSize, total);
-        const filterNote = rawTotal !== total ? ` (filtered from ${rawTotal} total)` : '';
+        const end = Math.min((this._currentPage - 1) * this._pageSize + rows.length, total);
+        const filterNote = (!this._serverSide && rawTotal !== total) ? ` (filtered from ${rawTotal} total)` : '';
         telemetry.innerHTML = `
           <span>Showing <strong>${start}</strong> to <strong>${end}</strong> of <strong>${total}</strong> entries${filterNote}</span>
         `;
@@ -653,12 +724,16 @@ class DataGrid extends HTMLElement {
         debounceTimer = setTimeout(() => {
           this._searchQuery = e.target.value;
           this._currentPage = 1;
-          this._applyDataPipeline();
+          if (this._serverSide) {
+            this._dispatchServerQuery();
+          } else {
+            this._applyDataPipeline();
+          }
           this.dispatchEvent(new CustomEvent('filter-change', {
             bubbles: true,
             detail: { search: this._searchQuery, filters: this._activeFilters }
           }));
-        }, 180);
+        }, this._serverSide ? 260 : 180);
       }
     });
 
@@ -669,7 +744,11 @@ class DataGrid extends HTMLElement {
         if (key) {
           this._activeFilters[key] = e.target.value;
           this._currentPage = 1;
-          this._applyDataPipeline();
+          if (this._serverSide) {
+            this._dispatchServerQuery();
+          } else {
+            this._applyDataPipeline();
+          }
           this.dispatchEvent(new CustomEvent('filter-change', {
             bubbles: true,
             detail: { search: this._searchQuery, filters: this._activeFilters }
@@ -697,7 +776,12 @@ class DataGrid extends HTMLElement {
           if (thead) {
             thead.innerHTML = this._renderTableHeader();
           }
-          this._applyDataPipeline();
+          if (this._serverSide) {
+            this._currentPage = 1;
+            this._dispatchServerQuery();
+          } else {
+            this._applyDataPipeline();
+          }
         }
         return;
       }
@@ -737,7 +821,9 @@ class DataGrid extends HTMLElement {
         e.stopPropagation();
         const action = actionBtn.getAttribute('data-action');
         const rowIndex = parseInt(actionBtn.getAttribute('data-row-index'), 10);
-        const rowData = this._filteredData[rowIndex];
+        const trParent = actionBtn.closest('tr');
+        const localIdx = trParent && trParent.hasAttribute('data-local-index') ? parseInt(trParent.getAttribute('data-local-index'), 10) : -1;
+        const rowData = this._serverSide && localIdx >= 0 ? this._filteredData[localIdx] : this._filteredData[rowIndex];
         if (rowData && rowData.id !== undefined && action === 'edit') {
           this._selectedId = rowData.id;
           this._highlightSelectedRow();
@@ -752,7 +838,8 @@ class DataGrid extends HTMLElement {
       const tr = e.target.closest('.vault-grid-tbody tr');
       if (tr && !tr.classList.contains('vault-grid-empty-row')) {
         const rowIndex = parseInt(tr.getAttribute('data-row-index'), 10);
-        const rowData = this._filteredData[rowIndex];
+        const localIdx = tr.hasAttribute('data-local-index') ? parseInt(tr.getAttribute('data-local-index'), 10) : -1;
+        const rowData = this._serverSide && localIdx >= 0 ? this._filteredData[localIdx] : this._filteredData[rowIndex];
         if (rowData && rowData.id !== undefined) {
           this._selectedId = rowData.id;
           this._highlightSelectedRow();

@@ -92,6 +92,147 @@ final class GameRepository
     }
 
     /**
+     * Retrieves a single server-paginated, filtered, and sorted slice of games for the workbench grid.
+     *
+     * @param int $page
+     * @param int $limit
+     * @param array<string, mixed> $filters
+     * @param string|null $sortCol
+     * @param string $sortDir
+     * @return array{games: array<int, array<string, mixed>>, total: int, page: int, limit: int}
+     */
+    public function getPaginated(
+        int $page = 1,
+        int $limit = 25,
+        array $filters = [],
+        ?string $sortCol = null,
+        string $sortDir = 'desc'
+    ): array {
+        $page = max(1, $page);
+        $limit = max(1, min(100, $limit));
+
+        $where = [];
+        $params = [];
+
+        $q = trim((string)($filters['q'] ?? ''));
+        if ($q !== '') {
+            $pattern = '%' . $q . '%';
+            $where[] = "(g.title LIKE :q1 OR g.tags LIKE :q2 OR g.comments LIKE :q3 OR g.year LIKE :q4 OR c.name LIKE :q5 OR cat.name LIKE :q6 OR CAST(g.id AS CHAR) LIKE :q7)";
+            $params[':q1'] = $pattern;
+            $params[':q2'] = $pattern;
+            $params[':q3'] = $pattern;
+            $params[':q4'] = $pattern;
+            $params[':q5'] = $pattern;
+            $params[':q6'] = $pattern;
+            $params[':q7'] = $pattern;
+        }
+
+        $consoleId = !empty($filters['console_id']) && $filters['console_id'] !== 'all' ? (int)$filters['console_id'] : 0;
+        if ($consoleId > 0) {
+            $where[] = "g.console_id = :console_id";
+            $params[':console_id'] = $consoleId;
+        }
+
+        $categoryId = !empty($filters['category_id']) && $filters['category_id'] !== 'all' ? (int)$filters['category_id'] : 0;
+        if ($categoryId > 0) {
+            $where[] = "g.category_id = :category_id";
+            $params[':category_id'] = $categoryId;
+        }
+
+        $whereSql = !empty($where) ? ('WHERE ' . implode(' AND ', $where)) : '';
+
+        $countSql = "
+            SELECT COUNT(*) AS total
+            FROM `games` g
+            LEFT JOIN `consoles` c ON c.id = g.console_id
+            LEFT JOIN `categories` cat ON cat.id = g.category_id
+            {$whereSql}
+        ";
+        $countRow = Database::fetchOne($countSql, $params);
+        $total = (int)($countRow['total'] ?? 0);
+
+        $totalPages = max(1, (int)ceil($total / $limit));
+        if ($page > $totalPages) {
+            $page = $totalPages;
+        }
+        $offset = ($page - 1) * $limit;
+
+        $sortMap = [
+            'id'                => 'g.id',
+            'title'             => 'g.title',
+            'console_name'      => 'c.name',
+            'category_name'     => 'cat.name',
+            'year'              => 'g.year',
+            'collection_status' => 'g.in_collection',
+        ];
+        $orderExpr = ($sortCol !== null && isset($sortMap[$sortCol])) ? $sortMap[$sortCol] : 'g.id';
+        $dirSql = strtolower(trim($sortDir)) === 'asc' ? 'ASC' : 'DESC';
+
+        $sql = "
+            SELECT 
+                g.id,
+                g.title,
+                g.console_id,
+                g.category_id,
+                g.subcategory_id,
+                g.language_id,
+                g.is_translation,
+                g.uses_custom_core,
+                g.custom_core,
+                g.publisher_id,
+                g.year,
+                g.tags,
+                g.screenshot_path,
+                g.boxart_path,
+                g.in_collection,
+                g.comments,
+                g.created,
+                g.updated,
+                c.name AS console_name,
+                c.is_browser_emulable AS console_is_browser_emulable,
+                c.web_core AS console_web_core,
+                cat.name AS category_name,
+                sub.name AS subcategory_name,
+                pub.name AS publisher_name,
+                lang.name AS language_name
+            FROM `games` g
+            LEFT JOIN `consoles` c ON c.id = g.console_id
+            LEFT JOIN `categories` cat ON cat.id = g.category_id
+            LEFT JOIN `subcategories` sub ON sub.id = g.subcategory_id
+            LEFT JOIN `publishers` pub ON pub.id = g.publisher_id
+            LEFT JOIN `languages` lang ON lang.id = g.language_id
+            {$whereSql}
+            ORDER BY {$orderExpr} {$dirSql}, g.id DESC
+            LIMIT {$limit} OFFSET {$offset}
+        ";
+
+        $rows = Database::fetchAll($sql, $params);
+        $filesByGame = [];
+        if (!empty($rows)) {
+            $ids = array_map(static fn(array $r): int => (int)$r['id'], $rows);
+            $inList = implode(',', $ids);
+            $pageFiles = Database::fetchAll(
+                "SELECT * FROM `downloadable_files` WHERE game_id IN ({$inList}) ORDER BY is_main DESC, display_name ASC"
+            );
+            foreach ($pageFiles as $f) {
+                $filesByGame[(int)$f['game_id']][] = $f;
+            }
+        }
+
+        $games = array_map(function (array $row) use ($filesByGame): array {
+            $row['downloadable_files'] = $filesByGame[(int)$row['id']] ?? [];
+            return $this->formatGameRecord($row);
+        }, $rows);
+
+        return [
+            'games' => $games,
+            'total' => $total,
+            'page'  => $page,
+            'limit' => $limit,
+        ];
+    }
+
+    /**
      * Retrieves a single game record by ID.
      *
      * @param int $id

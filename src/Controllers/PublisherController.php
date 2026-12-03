@@ -99,8 +99,9 @@ final class PublisherController
 
             if ($this->wantsJson($request)) {
                 Response::json([
-                    'id'      => $newId,
-                    'message' => $msg,
+                    'id'        => $newId,
+                    'message'   => $msg,
+                    'publisher' => $this->repo->getById($newId),
                 ]);
             }
 
@@ -140,8 +141,9 @@ final class PublisherController
 
             if ($this->wantsJson($request)) {
                 Response::json([
-                    'id'      => $id,
-                    'message' => $msg,
+                    'id'        => $id,
+                    'message'   => $msg,
+                    'publisher' => $this->repo->getById($id),
                 ]);
             }
 
@@ -211,8 +213,9 @@ final class PublisherController
 
             if ($this->wantsJson($request)) {
                 Response::json([
-                    'id'      => $id,
-                    'message' => $msg,
+                    'id'        => $id,
+                    'message'   => $msg,
+                    'publisher' => $this->repo->getById($id),
                 ]);
             }
 
