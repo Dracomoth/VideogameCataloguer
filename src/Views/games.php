@@ -995,7 +995,12 @@ document.addEventListener('DOMContentLoaded', () => {
     ];
 
     grid.serverSide = true;
+    grid.loading = true;
     grid.setServerData(gamesList, totalGamesCount, 1);
+    grid.loading = true;
+    requestAnimationFrame(() => {
+      grid.loading = false;
+    });
 
     // 3. Server-side pagination, search, filter, and sort listener
     grid.addEventListener('server-query', (e) => {
@@ -2032,7 +2037,13 @@ async function loadGamesPage(overrides = {}, selectTargetId = null) {
   if (activePageFetchController) {
     try { activePageFetchController.abort(); } catch (_) {}
   }
-  activePageFetchController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const fetchController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  activePageFetchController = fetchController;
+
+  const gridEl = document.getElementById('gamesGrid');
+  if (gridEl) {
+    gridEl.loading = true;
+  }
 
   const params = new URLSearchParams({
     page: String(currentGridState.page),
@@ -2095,6 +2106,10 @@ async function loadGamesPage(overrides = {}, selectTargetId = null) {
   } catch (err) {
     if (err && err.name === 'AbortError') return;
     console.error('Error loading games page:', err);
+  } finally {
+    if (gridEl && activePageFetchController === fetchController) {
+      gridEl.loading = false;
+    }
   }
 }
 

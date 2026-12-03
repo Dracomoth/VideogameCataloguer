@@ -52,6 +52,7 @@ class DataGrid extends HTMLElement {
     this._selectedId = null;
     this._serverSide = false;
     this._serverTotal = 0;
+    this._loading = false;
 
     // Unique component ID for element scoping
     this._uid = 'vg_' + Math.random().toString(36).substring(2, 9);
@@ -131,6 +132,19 @@ class DataGrid extends HTMLElement {
     this._serverTotal = isNaN(num) ? 0 : Math.max(0, num);
   }
 
+  get loading() {
+    return this._loading;
+  }
+
+  set loading(val) {
+    this._loading = Boolean(val);
+    const loader = this.querySelector('.vault-grid-loader');
+    if (loader) {
+      loader.classList.toggle('is-active', this._loading);
+      loader.setAttribute('aria-busy', this._loading ? 'true' : 'false');
+    }
+  }
+
   /**
    * Populates a single server-paginated slice without running client-side search/filter/sort.
    */
@@ -151,9 +165,11 @@ class DataGrid extends HTMLElement {
     }
     this._updateBodyAndPagination();
     this._highlightSelectedRow();
+    this.loading = false;
   }
 
   _dispatchServerQuery() {
+    this.loading = true;
     this.dispatchEvent(new CustomEvent('server-query', {
       bubbles: true,
       detail: {
@@ -417,15 +433,21 @@ class DataGrid extends HTMLElement {
         </div>
 
         <!-- Main Datasheet Table Container -->
-        <div class="vault-grid-table-container">
-          <table class="vault-grid-table">
-            <thead>
-              ${this._renderTableHeader()}
-            </thead>
-            <tbody class="vault-grid-tbody">
-              <!-- Dynamically populated by _updateBodyAndPagination() -->
-            </tbody>
-          </table>
+        <div class="vault-grid-table-stage">
+          <div class="vault-grid-loader ${this._loading ? 'is-active' : ''}" aria-live="polite" aria-busy="${this._loading ? 'true' : 'false'}">
+            <div class="vault-grid-spinner"></div>
+            <span>Loading...</span>
+          </div>
+          <div class="vault-grid-table-container">
+            <table class="vault-grid-table">
+              <thead>
+                ${this._renderTableHeader()}
+              </thead>
+              <tbody class="vault-grid-tbody">
+                <!-- Dynamically populated by _updateBodyAndPagination() -->
+              </tbody>
+            </table>
+          </div>
         </div>
 
         <!-- Bottom Pagination & Telemetry Bar -->
@@ -471,13 +493,13 @@ class DataGrid extends HTMLElement {
     return `
       <tr>
         ${this._columns.map(col => {
-          const isSorted = this._sortColumn === col.key;
-          const sortIcon = isSorted ? (this._sortDirection === 'asc' ? ' ▲' : ' ▼') : (col.sortable ? ' ↕' : '');
-          const sortClass = col.sortable ? 'vault-grid-th-sortable' : '';
-          const align = col.align ? `text-align: ${col.align};` : '';
-          const width = col.width ? `width: ${col.width};` : '';
+      const isSorted = this._sortColumn === col.key;
+      const sortIcon = isSorted ? (this._sortDirection === 'asc' ? ' ▲' : ' ▼') : (col.sortable ? ' ↕' : '');
+      const sortClass = col.sortable ? 'vault-grid-th-sortable' : '';
+      const align = col.align ? `text-align: ${col.align};` : '';
+      const width = col.width ? `width: ${col.width};` : '';
 
-          return `
+      return `
             <th 
               data-col-key="${this._escapeHtml(col.key)}" 
               class="${sortClass} ${isSorted ? 'sorted' : ''}" 
@@ -489,7 +511,7 @@ class DataGrid extends HTMLElement {
               </div>
             </th>
           `;
-        }).join('')}
+    }).join('')}
       </tr>
     `;
   }
@@ -528,13 +550,13 @@ class DataGrid extends HTMLElement {
         return `
           <tr data-row-index="${absoluteIndex}" data-local-index="${idx}" class="${isSelected ? 'vault-grid-row-selected active' : ''}">
             ${this._columns.map(col => {
-              const align = col.align ? `text-align: ${col.align};` : '';
-              return `
+          const align = col.align ? `text-align: ${col.align};` : '';
+          return `
                 <td style="${align}">
                   ${this._renderCell(row, col, absoluteIndex)}
                 </td>
               `;
-            }).join('')}
+        }).join('')}
           </tr>
         `;
       }).join('');
@@ -674,10 +696,10 @@ class DataGrid extends HTMLElement {
         return `
           <div class="vault-grid-actions-group">
             ${actions.map(act => {
-              const visible = typeof act.visible === 'function' ? act.visible(row) : true;
-              if (!visible) return '';
-              const variantClass = act.class || (act.name === 'delete' ? 'btn-action-delete' : 'btn-action-edit');
-              return `
+          const visible = typeof act.visible === 'function' ? act.visible(row) : true;
+          if (!visible) return '';
+          const variantClass = act.class || (act.name === 'delete' ? 'btn-action-delete' : 'btn-action-edit');
+          return `
                 <button 
                   type="button" 
                   class="vault-grid-action-btn ${variantClass}" 
@@ -688,14 +710,14 @@ class DataGrid extends HTMLElement {
                   ${this._escapeHtml(act.label || act.name)}
                 </button>
               `;
-            }).join('')}
+        }).join('')}
           </div>
         `;
       }
 
       case 'boolean': {
         const isTrue = rawVal === true || rawVal === 1 || rawVal === '1';
-        return isTrue 
+        return isTrue
           ? `<span class="vault-grid-badge badge-success">✓ Yes</span>`
           : `<span class="vault-grid-badge badge-muted">✗ No</span>`;
       }

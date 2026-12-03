@@ -1900,6 +1900,33 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
     max-width: 90px;
   }
 }
+
+.gp-grid-stage {
+  position: relative;
+  min-height: 220px;
+}
+
+.gp-grid-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(15, 23, 42, 0.68);
+  backdrop-filter: blur(2px);
+  border-radius: 12px;
+  color: #e2e8f0;
+  font-size: 13px;
+  font-weight: 500;
+  pointer-events: all;
+}
+
+.gp-grid-loader.is-active {
+  display: flex;
+}
 </style>
 
 <div class="game-portal-wrapper">
@@ -2041,8 +2068,14 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
 
   <!-- 4. Mode 1: List Mode (Cards Grid) -->
   <section id="gameListContainer" aria-label="Games Catalog">
-    <div class="game-cards-grid" id="gamesCardsGrid">
-      <!-- Cards rendered dynamically -->
+    <div class="gp-grid-stage">
+      <div id="gpGridLoader" class="gp-grid-loader is-active" aria-live="polite" aria-busy="true">
+        <div class="game-spinner"></div>
+        <span>Loading games...</span>
+      </div>
+      <div class="game-cards-grid" id="gamesCardsGrid">
+        <!-- Cards rendered dynamically -->
+      </div>
     </div>
     <div id="gpPaginationBar" class="gp-pagination-bar" style="display: none;" aria-label="Games pagination">
       <div class="gp-pagination-info" id="gpPaginationInfo">Showing 0 to 0 of 0 games</div>
@@ -2343,6 +2376,13 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
   const gpLastBtn               = document.getElementById('gpLastBtn');
   const gpJumpInput             = document.getElementById('gpJumpInput');
   const gpJumpBtn               = document.getElementById('gpJumpBtn');
+  const gpGridLoader            = document.getElementById('gpGridLoader');
+
+  function setPortalGridLoading(isLoading) {
+    if (!gpGridLoader) return;
+    gpGridLoader.classList.toggle('is-active', Boolean(isLoading));
+    gpGridLoader.setAttribute('aria-busy', isLoading ? 'true' : 'false');
+  }
 
   // DOM Elements - Master Controls
   const gameSearchInput         = document.getElementById('gameSearchInput');
@@ -2462,9 +2502,11 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
 
     // Deep link or initial detail mode check
     if (INITIAL_DETAIL && INITIAL_DETAIL.game) {
+      setPortalGridLoading(false);
       openGameDetail(INITIAL_DETAIL.game, INITIAL_DETAIL);
     } else {
       renderGamesList();
+      requestAnimationFrame(() => setPortalGridLoading(false));
     }
 
     window.addEventListener('popstate', onPopState);
@@ -2915,7 +2957,8 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
     if (activeFetchController) {
       activeFetchController.abort();
     }
-    activeFetchController = new AbortController();
+    const controller = new AbortController();
+    activeFetchController = controller;
 
     const params = new URLSearchParams();
     params.set('page', String(Math.max(1, page)));
@@ -2930,13 +2973,11 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
     params.set('order', currentSortAsc ? 'asc' : 'desc');
     if (includeLetters) params.set('include_letters', '1');
 
-    if (gamesCardsGrid) {
-      gamesCardsGrid.style.opacity = '0.55';
-    }
+    setPortalGridLoading(true);
 
     try {
       const res = await fetch('/api/games-portal/games?' + params.toString(), {
-        signal: activeFetchController.signal,
+        signal: controller.signal,
         headers: { 'Accept': 'application/json' }
       });
       if (!res.ok) {
@@ -2976,8 +3017,8 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       if (err && err.name === 'AbortError') return;
       console.error('Failed to fetch paginated games:', err);
     } finally {
-      if (gamesCardsGrid) {
-        gamesCardsGrid.style.opacity = '';
+      if (activeFetchController === controller) {
+        setPortalGridLoading(false);
       }
     }
   }
