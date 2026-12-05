@@ -81,6 +81,7 @@ if (!defined('APP_INIT')) {
             <th style="padding: 12px 16px;">Email Address</th>
             <th style="padding: 12px 16px;">Assigned Role</th>
             <th style="padding: 12px 16px;">Account Status</th>
+            <th style="padding: 12px 16px;">Analytics</th>
             <th style="padding: 12px 16px;">Last Login</th>
             <th style="padding: 12px 16px; text-align: right;">Actions</th>
           </tr>
@@ -150,6 +151,22 @@ if (!defined('APP_INIT')) {
                   <?php endif; ?>
                 </td>
 
+                <!-- Analytics -->
+                <td style="padding: 12px 16px;">
+                  <?php $useAnalytics = !isset($u['use_analytics']) || !empty($u['use_analytics']); ?>
+                  <?php if ($useAnalytics): ?>
+                    <span style="font-size: 11px; padding: 3px 8px; border-radius: var(--radius-pill); background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.4); color: #34d399; font-weight: 600; display: inline-flex; align-items: center; gap: 5px;">
+                      <span style="width: 6px; height: 6px; border-radius: 50%; background: #34d399;"></span>
+                      Enabled
+                    </span>
+                  <?php else: ?>
+                    <span style="font-size: 11px; padding: 3px 8px; border-radius: var(--radius-pill); background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.4); color: #f87171; font-weight: 600; display: inline-flex; align-items: center; gap: 5px;">
+                      <span style="width: 6px; height: 6px; border-radius: 50%; background: #f87171;"></span>
+                      Disabled
+                    </span>
+                  <?php endif; ?>
+                </td>
+
                 <!-- Last Login -->
                 <td style="padding: 12px 16px; color: var(--text-dim); font-size: 11px;">
                   <?= !empty($u['last_login_at']) ? date('M j, Y H:i', strtotime((string)$u['last_login_at'])) : 'Never' ?>
@@ -204,7 +221,7 @@ if (!defined('APP_INIT')) {
             <?php endforeach; ?>
           <?php else: ?>
             <tr>
-              <td colspan="6" style="text-align: center; padding: 30px; color: var(--text-muted);">
+              <td colspan="7" style="text-align: center; padding: 30px; color: var(--text-muted);">
                 No users found.
               </td>
             </tr>
@@ -305,6 +322,13 @@ if (!defined('APP_INIT')) {
         <label for="userIsActive" style="font-size: 12px; color: #fff; font-weight: 600;">Account is active & permitted to log in</label>
       </div>
 
+      <!-- Use Analytics Checkbox Container -->
+      <div id="userAnalyticsContainer" style="display: flex; align-items: center; gap: 8px; margin-top: 4px;">
+        <input type="hidden" name="use_analytics" value="0">
+        <input type="checkbox" id="userUseAnalytics" name="use_analytics" value="1" checked style="accent-color: var(--accent); width: 16px; height: 16px;">
+        <label for="userUseAnalytics" style="font-size: 12px; color: #fff; font-weight: 600;">Use analytics (track downloads, web plays &amp; game progress)</label>
+      </div>
+
       <!-- Modal Footer Controls -->
       <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border);">
         <button type="button" onclick="closeUserModal()" style="background: var(--surface-alt); border: 1px solid var(--border); color: #fff; padding: 8px 16px; border-radius: var(--radius-md); font-size: 13px; cursor: pointer;">
@@ -357,6 +381,7 @@ function openCreateUserModal() {
   document.getElementById('passwordEditNote').style.display = 'none';
   document.getElementById('userAvatarPath').value = '';
   document.getElementById('userIsActive').checked = true;
+  document.getElementById('userUseAnalytics').checked = true;
 
   handleRoleChange();
 
@@ -384,6 +409,7 @@ function openEditUserModal(user) {
   document.getElementById('passwordHintText').textContent = '(Optional)';
   document.getElementById('passwordEditNote').style.display = 'block';
   document.getElementById('userAvatarPath').value = user.avatar_path || '';
+  document.getElementById('userUseAnalytics').checked = user.use_analytics === undefined ? true : parseInt(user.use_analytics, 10) === 1;
 
   const isSuperAdmin = parseInt(user.id, 10) === 1 || parseInt(user.is_super, 10) === 1;
   const activeContainer = document.getElementById('userActiveContainer');

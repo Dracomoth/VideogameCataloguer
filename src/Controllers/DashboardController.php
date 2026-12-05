@@ -124,6 +124,10 @@ final class DashboardController
 
         $playerId = (int)(Auth::id() ?? 1);
 
+        if (!$this->playerGameRepo->isAnalyticsEnabled($playerId)) {
+            Response::json(['success' => false, 'error' => 'Analytics are disabled for this user.'], 403);
+        }
+
         // Update player_games
         $record = $this->playerGameRepo->updateGameStatus($playerId, $gameId, $isPlayed, $isWon);
 

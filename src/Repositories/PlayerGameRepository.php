@@ -84,8 +84,32 @@ final class PlayerGameRepository
      * @param int $gameId
      * @return array<string, mixed> The inserted or updated record.
      */
+    /**
+     * Checks whether the given user has analytics tracking enabled.
+     *
+     * @param int $playerId
+     * @return bool
+     */
+    public function isAnalyticsEnabled(int $playerId): bool
+    {
+        if ($playerId <= 0) {
+            return false;
+        }
+
+        $val = Database::fetchColumn(
+            "SELECT `use_analytics` FROM `users` WHERE `id` = :id LIMIT 1",
+            [':id' => $playerId]
+        );
+
+        return $val === false ? true : ((int)$val === 1);
+    }
+
     public function recordGameDownload(int $playerId, int $gameId): array
     {
+        if (!$this->isAnalyticsEnabled($playerId)) {
+            return [];
+        }
+
         $existing = $this->findByPlayerAndGame($playerId, $gameId);
 
         if ($existing === null) {
@@ -170,6 +194,10 @@ final class PlayerGameRepository
      */
     public function recordBrowserPlay(int $playerId, int $gameId): array
     {
+        if (!$this->isAnalyticsEnabled($playerId)) {
+            return [];
+        }
+
         $existing = $this->findByPlayerAndGame($playerId, $gameId);
 
         if ($existing === null) {
@@ -296,6 +324,10 @@ final class PlayerGameRepository
      */
     public function updateGameStatus(int $playerId, int $gameId, bool $isPlayed, bool $isWon): array
     {
+        if (!$this->isAnalyticsEnabled($playerId)) {
+            return [];
+        }
+
         // Enforce rule: cannot be won if not played
         if (!$isPlayed) {
             $isWon = false;

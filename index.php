@@ -221,6 +221,11 @@ $router->post('/api/games-portal/update-game-status', function (array $req) {
     $playerId = (int)(\Vault\Auth\Auth::id() ?? 1);
     $playerRepo = new \Vault\Repositories\PlayerGameRepository();
 
+    if (!$playerRepo->isAnalyticsEnabled($playerId)) {
+        Response::json(['success' => false, 'error' => 'Analytics are disabled for this user.'], 403);
+        return;
+    }
+
     // Check if game has been downloaded first
     $existing = $playerRepo->findByPlayerAndGame($playerId, $gameId);
     $isDownloaded = !empty($existing['is_downloaded']) || (!empty($existing['download_count']) && (int)$existing['download_count'] > 0);

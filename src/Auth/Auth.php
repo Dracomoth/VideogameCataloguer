@@ -92,16 +92,17 @@ final class Auth
         session_regenerate_id(true);
 
         $_SESSION[self::SESSION_KEY] = [
-            'id'         => (int)$user['id'],
-            'role_id'    => (int)$user['role_id'],
-            'role_name'  => (string)($user['role_name'] ?? 'User'),
-            'username'   => (string)($user['username'] ?? ''),
-            'first_name' => (string)$user['first_name'],
-            'last_name'  => (string)$user['last_name'],
-            'email'      => (string)$user['email'],
-            'avatar_path'=> $user['avatar_path'] ?? null,
-            'is_super'   => (bool)($user['is_super'] ?? false),
-            'updated_at' => (string)($user['updated_at'] ?? ''),
+            'id'            => (int)$user['id'],
+            'role_id'       => (int)$user['role_id'],
+            'role_name'     => (string)($user['role_name'] ?? 'User'),
+            'username'      => (string)($user['username'] ?? ''),
+            'first_name'    => (string)$user['first_name'],
+            'last_name'     => (string)$user['last_name'],
+            'email'         => (string)$user['email'],
+            'avatar_path'   => $user['avatar_path'] ?? null,
+            'is_super'      => (bool)($user['is_super'] ?? false),
+            'use_analytics' => isset($user['use_analytics']) ? (bool)(int)$user['use_analytics'] : true,
+            'updated_at'    => (string)($user['updated_at'] ?? ''),
         ];
 
         self::$currentUser = $_SESSION[self::SESSION_KEY];
@@ -136,16 +137,17 @@ final class Auth
         }
 
         $_SESSION[self::SESSION_KEY] = [
-            'id'         => (int)$user['id'],
-            'role_id'    => (int)$user['role_id'],
-            'role_name'  => (string)($user['role_name'] ?? 'User'),
-            'username'   => (string)($user['username'] ?? ''),
-            'first_name' => (string)$user['first_name'],
-            'last_name'  => (string)$user['last_name'],
-            'email'      => (string)$user['email'],
-            'avatar_path'=> $user['avatar_path'] ?? null,
-            'is_super'   => (bool)($user['is_super'] ?? false),
-            'updated_at' => (string)($user['updated_at'] ?? ''),
+            'id'            => (int)$user['id'],
+            'role_id'       => (int)$user['role_id'],
+            'role_name'     => (string)($user['role_name'] ?? 'User'),
+            'username'      => (string)($user['username'] ?? ''),
+            'first_name'    => (string)$user['first_name'],
+            'last_name'     => (string)$user['last_name'],
+            'email'         => (string)$user['email'],
+            'avatar_path'   => $user['avatar_path'] ?? null,
+            'is_super'      => (bool)($user['is_super'] ?? false),
+            'use_analytics' => isset($user['use_analytics']) ? (bool)(int)$user['use_analytics'] : true,
+            'updated_at'    => (string)($user['updated_at'] ?? ''),
         ];
 
         self::$currentUser = $_SESSION[self::SESSION_KEY];

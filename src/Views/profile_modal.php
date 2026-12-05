@@ -226,6 +226,23 @@ $initials = strtoupper($initials ?: 'U');
             </span>
           </div>
         </div>
+
+        <!-- Analytics Opt-In Checkbox -->
+        <div class="profile-field-group" style="margin-top: 14px;">
+          <label for="profileUseAnalytics" style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: #e2e8f0; font-weight: 600;">
+            <input type="hidden" name="use_analytics" value="0">
+            <input
+              type="checkbox"
+              id="profileUseAnalytics"
+              name="use_analytics"
+              value="1"
+              <?= (!isset($activeUser['use_analytics']) || !empty($activeUser['use_analytics'])) ? 'checked' : '' ?>
+              style="accent-color: var(--accent, #38bdf8); width: 16px; height: 16px; cursor: pointer;"
+            >
+            <span>Use Analytics (track downloads, web plays &amp; Played/Won progress)</span>
+          </label>
+          <span class="profile-field-help">When disabled, downloads and web plays won't be stored in your player history, and Played/Won toggles are disabled.</span>
+        </div>
       </div>
 
       <!-- Section 3: Password Change Box with Minimalist SVG Eye Icons -->
@@ -930,6 +947,11 @@ $initials = strtoupper($initials ?: 'U');
     document.getElementById('profileUsername').value = user.username || '';
     document.getElementById('profileEmail').value = user.email || '';
 
+    const analyticsCheckbox = document.getElementById('profileUseAnalytics');
+    if (analyticsCheckbox) {
+      analyticsCheckbox.checked = user.use_analytics === undefined ? true : Number(user.use_analytics) === 1;
+    }
+
     // Badges
     const roleBadge = document.getElementById('profileRoleBadge');
     if (roleBadge) {
@@ -1326,6 +1348,11 @@ $initials = strtoupper($initials ?: 'U');
 
       // Update Sidebar user elements if in DOM
       updateSidebarUserElements(updatedUser);
+
+      // Notify listeners (e.g. Games Portal) if use_analytics changed
+      if (typeof window.onUserAnalyticsUpdated === 'function') {
+        window.onUserAnalyticsUpdated(updatedUser.use_analytics === undefined ? true : Number(updatedUser.use_analytics) === 1);
+      }
 
       // Display global toast notification
       if (typeof window.showToast === 'function') {

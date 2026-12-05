@@ -77,6 +77,9 @@ final class UserController
         if (!isset($body['is_active']) && isset($body['email'])) {
             $body['is_active'] = 0;
         }
+        if (!isset($body['use_analytics']) && isset($body['email'])) {
+            $body['use_analytics'] = 0;
+        }
 
         try {
             $this->userRepo->create($body);
@@ -110,9 +113,15 @@ final class UserController
         if (!isset($body['is_active']) && isset($body['email'])) {
             $body['is_active'] = 0;
         }
+        if (!isset($body['use_analytics']) && isset($body['email'])) {
+            $body['use_analytics'] = 0;
+        }
 
         try {
             $this->userRepo->update($id, $body);
+            if ($id === (int)(Auth::id() ?? 0)) {
+                Auth::refreshSession($id);
+            }
             $_SESSION['flash_message'] = 'User successfully updated.';
 
             if ($this->wantsJson($request)) {

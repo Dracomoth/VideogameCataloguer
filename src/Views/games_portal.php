@@ -35,6 +35,7 @@ $canAccessPublishers = \Vault\Auth\Auth::canRead('publishers_portal');
 $canAccessConsoles   = \Vault\Auth\Auth::canRead('consoles_portal');
 $canWriteGames       = \Vault\Auth\Auth::canWrite('games_portal');
 $canAccessPlayer     = \Vault\Auth\Auth::canRead('player');
+$userUseAnalytics    = (new \Vault\Repositories\PlayerGameRepository())->isAnalyticsEnabled($portalPlayerId);
 
 // 1. Ensure repository data is available self-contained
 $gameRepo = new GameRepository();
@@ -2348,6 +2349,7 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
   const CAN_ACCESS_CONSOLES   = <?= json_encode($canAccessConsoles) ?>;
   const CAN_WRITE_GAMES       = <?= json_encode($canWriteGames) ?>;
   const CAN_ACCESS_PLAYER     = <?= json_encode($canAccessPlayer) ?>;
+  let USE_ANALYTICS           = <?= json_encode($userUseAnalytics) ?>;
 
   // Active Controller State
   let currentMode               = 'list'; // 'list' | 'detail'
@@ -3078,6 +3080,10 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
    * Handles toggling the Played checkbox
    */
   async function onPlayedToggled() {
+    if (!USE_ANALYTICS) {
+      if (chkDetailPlayed) chkDetailPlayed.checked = !chkDetailPlayed.checked;
+      return;
+    }
     if (!activeGame || (Number(activeGame.is_downloaded) !== 1 && Number(activeGame.download_count) <= 0)) {
       if (chkDetailPlayed) chkDetailPlayed.checked = false;
       return;
@@ -3134,6 +3140,10 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
    * Handles toggling the Won checkbox
    */
   async function onWonToggled() {
+    if (!USE_ANALYTICS) {
+      if (chkDetailWon) chkDetailWon.checked = !chkDetailWon.checked;
+      return;
+    }
     if (!activeGame || (Number(activeGame.is_downloaded) !== 1 && Number(activeGame.download_count) <= 0) || !chkDetailPlayed.checked) {
       if (chkDetailWon) chkDetailWon.checked = false;
       if (wonToggleLabel) wonToggleLabel.classList.remove('is-active-won');
@@ -3192,6 +3202,10 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
   function onFileDownloadClicked(e) {
     const downloadBtn = e.target.closest('.btn-file-download-action');
     if (!downloadBtn || !activeGame) return;
+
+    if (!USE_ANALYTICS) {
+      return;
+    }
 
     // Immediately mark active game as downloaded in client state
     activeGame.is_downloaded = 1;
@@ -3607,14 +3621,16 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
         }
       }
 
-      // If user has read-only access to games_portal, disable both toggles
-      if (!CAN_WRITE_GAMES) {
+      // If user has read-only access or analytics disabled, disable both toggles
+      if (!CAN_WRITE_GAMES || !USE_ANALYTICS) {
         chkDetailPlayed.disabled = true;
         playedToggleLabel.classList.add('disabled');
         chkDetailWon.disabled = true;
         wonToggleLabel.classList.add('disabled');
         if (progressHintText) {
-          progressHintText.textContent = 'Read-only view';
+          progressHintText.textContent = !USE_ANALYTICS
+            ? 'Analytics disabled for your account'
+            : 'Read-only view';
         }
       }
     }

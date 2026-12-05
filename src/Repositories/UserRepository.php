@@ -47,6 +47,7 @@ final class UserRepository
                 u.email,
                 u.avatar_path,
                 u.is_active,
+                u.use_analytics,
                 u.last_login_at,
                 u.created_at,
                 u.updated_at,
@@ -78,6 +79,7 @@ final class UserRepository
                 u.email,
                 u.avatar_path,
                 u.is_active,
+                u.use_analytics,
                 u.last_login_at,
                 u.created_at,
                 u.updated_at,
@@ -130,8 +132,9 @@ final class UserRepository
         $email     = strtolower(trim((string)($data['email'] ?? '')));
         $password  = (string)($data['password'] ?? '');
         $roleId    = (int)($data['role_id'] ?? 0);
-        $avatar    = !empty($data['avatar_path']) ? trim((string)$data['avatar_path']) : null;
-        $isActive  = array_key_exists('is_active', $data) ? (int)(bool)$data['is_active'] : 1;
+        $avatar       = !empty($data['avatar_path']) ? trim((string)$data['avatar_path']) : null;
+        $isActive     = array_key_exists('is_active', $data) ? (int)(bool)$data['is_active'] : 1;
+        $useAnalytics = array_key_exists('use_analytics', $data) ? (int)(bool)$data['use_analytics'] : 1;
 
         // Super Admin accounts must always be active
         $roleRepo = new RoleRepository();
@@ -176,9 +179,9 @@ final class UserRepository
 
         $sql = "
             INSERT INTO `users` (
-                `role_id`, `username`, `first_name`, `last_name`, `email`, `password_hash`, `avatar_path`, `is_active`
+                `role_id`, `username`, `first_name`, `last_name`, `email`, `password_hash`, `avatar_path`, `is_active`, `use_analytics`
             ) VALUES (
-                :role_id, :username, :first_name, :last_name, :email, :password_hash, :avatar_path, :is_active
+                :role_id, :username, :first_name, :last_name, :email, :password_hash, :avatar_path, :is_active, :use_analytics
             )
         ";
 
@@ -191,6 +194,7 @@ final class UserRepository
             ':password_hash' => $passwordHash,
             ':avatar_path'   => $avatar,
             ':is_active'     => $isActive,
+            ':use_analytics' => $useAnalytics,
         ]);
 
         return (int)Database::lastInsertId();
@@ -215,8 +219,9 @@ final class UserRepository
         $lastName  = trim((string)($data['last_name'] ?? $user['last_name']));
         $email     = strtolower(trim((string)($data['email'] ?? $user['email'])));
         $roleId    = isset($data['role_id']) ? (int)$data['role_id'] : (int)$user['role_id'];
-        $avatar    = array_key_exists('avatar_path', $data) ? $data['avatar_path'] : $user['avatar_path'];
-        $isActive  = array_key_exists('is_active', $data) ? (int)(bool)$data['is_active'] : (int)$user['is_active'];
+        $avatar       = array_key_exists('avatar_path', $data) ? $data['avatar_path'] : $user['avatar_path'];
+        $isActive     = array_key_exists('is_active', $data) ? (int)(bool)$data['is_active'] : (int)$user['is_active'];
+        $useAnalytics = array_key_exists('use_analytics', $data) ? (int)(bool)$data['use_analytics'] : (int)($user['use_analytics'] ?? 1);
 
         // Protect Super Admin accounts from deactivation
         $roleRepo = new RoleRepository();
@@ -251,14 +256,15 @@ final class UserRepository
         }
 
         $params = [
-            ':id'         => $id,
-            ':role_id'    => $roleId,
-            ':username'   => $username,
-            ':first_name' => $firstName,
-            ':last_name'  => $lastName,
-            ':email'      => $email,
-            ':avatar_path'=> $avatar,
-            ':is_active'  => $isActive,
+            ':id'            => $id,
+            ':role_id'       => $roleId,
+            ':username'      => $username,
+            ':first_name'    => $firstName,
+            ':last_name'     => $lastName,
+            ':email'         => $email,
+            ':avatar_path'   => $avatar,
+            ':is_active'     => $isActive,
+            ':use_analytics' => $useAnalytics,
         ];
 
         // If a new password is provided, rehash and update it
@@ -274,13 +280,14 @@ final class UserRepository
 
         $sql = "
             UPDATE `users` SET 
-                `role_id`     = :role_id,
-                `username`    = :username,
-                `first_name`  = :first_name,
-                `last_name`   = :last_name,
-                `email`       = :email,
-                `avatar_path` = :avatar_path,
-                `is_active`   = :is_active
+                `role_id`       = :role_id,
+                `username`      = :username,
+                `first_name`    = :first_name,
+                `last_name`     = :last_name,
+                `email`         = :email,
+                `avatar_path`   = :avatar_path,
+                `is_active`     = :is_active,
+                `use_analytics` = :use_analytics
                 {$passwordSql}
             WHERE `id` = :id
         ";
@@ -459,8 +466,9 @@ final class UserRepository
 
         $firstName = trim((string)($data['first_name'] ?? $user['first_name']));
         $lastName  = trim((string)($data['last_name'] ?? $user['last_name']));
-        $username  = trim((string)($data['username'] ?? $user['username']));
-        $email     = strtolower(trim((string)($data['email'] ?? $user['email'])));
+        $username     = trim((string)($data['username'] ?? $user['username']));
+        $email        = strtolower(trim((string)($data['email'] ?? $user['email'])));
+        $useAnalytics = array_key_exists('use_analytics', $data) ? (int)(bool)$data['use_analytics'] : (int)($user['use_analytics'] ?? 1);
 
         if ($firstName === '' || $lastName === '') {
             throw new InvalidArgumentException('First and last name are required.');
@@ -489,11 +497,12 @@ final class UserRepository
         }
 
         $params = [
-            ':id'         => $id,
-            ':first_name' => $firstName,
-            ':last_name'  => $lastName,
-            ':username'   => $username,
-            ':email'      => $email,
+            ':id'            => $id,
+            ':first_name'    => $firstName,
+            ':last_name'     => $lastName,
+            ':username'      => $username,
+            ':email'         => $email,
+            ':use_analytics' => $useAnalytics,
         ];
 
         // Password change handling
@@ -527,11 +536,12 @@ final class UserRepository
 
         $sql = "
             UPDATE `users` SET 
-                `first_name`  = :first_name,
-                `last_name`   = :last_name,
-                `username`    = :username,
-                `email`       = :email,
-                `updated_at`  = NOW()
+                `first_name`    = :first_name,
+                `last_name`     = :last_name,
+                `username`      = :username,
+                `email`         = :email,
+                `use_analytics` = :use_analytics,
+                `updated_at`    = NOW()
                 {$passwordSql}
                 {$avatarSql}
             WHERE `id` = :id
