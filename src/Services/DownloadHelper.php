@@ -167,18 +167,22 @@ final class DownloadHelper
 
         $url = $this->resolveDownloadUrl($record, $forceDirect);
 
-        // Record metrics on downloadable_files
-        $this->repo->recordDownload($id);
+        $effectivePlayerId = $playerId ?? Auth::id();
+        $analyticsEnabled = ($effectivePlayerId === null || $effectivePlayerId <= 0)
+            ? true
+            : $this->playerGameRepo->isAnalyticsEnabled($effectivePlayerId);
+
+        // Record metrics on downloadable_files only if analytics are enabled for this user
+        if ($analyticsEnabled) {
+            $this->repo->recordDownload($id);
+        }
 
         // If the downloadable file belongs to a game, record player stats in player_games
-        if (!empty($record['game_id'])) {
-            $effectivePlayerId = $playerId ?? Auth::id();
-            if ($effectivePlayerId !== null && $effectivePlayerId > 0) {
-                if ($isStream) {
-                    $this->playerGameRepo->recordBrowserPlay($effectivePlayerId, (int)$record['game_id']);
-                } else {
-                    $this->playerGameRepo->recordGameDownload($effectivePlayerId, (int)$record['game_id']);
-                }
+        if ($analyticsEnabled && !empty($record['game_id']) && $effectivePlayerId !== null && $effectivePlayerId > 0) {
+            if ($isStream) {
+                $this->playerGameRepo->recordBrowserPlay($effectivePlayerId, (int)$record['game_id']);
+            } else {
+                $this->playerGameRepo->recordGameDownload($effectivePlayerId, (int)$record['game_id']);
             }
         }
 
