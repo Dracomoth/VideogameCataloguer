@@ -211,7 +211,7 @@ final class DashboardRepository
         $sql = "
             SELECT c.id, c.name AS console_name, ct.name AS console_type_name,
                    ct.badge_bg_color, ct.badge_font_color,
-                   COUNT(DISTINCT pg.game_id) AS played_count,
+                   SUM(GREATEST(pg.download_count, 1)) AS played_count,
                    SUM(CASE WHEN pg.is_won = 1 THEN 1 ELSE 0 END) AS won_count
             FROM player_games pg
             INNER JOIN games g ON g.id = pg.game_id
