@@ -106,7 +106,8 @@ final class GameRepository
         int $limit = 25,
         array $filters = [],
         ?string $sortCol = null,
-        string $sortDir = 'desc'
+        string $sortDir = 'desc',
+        int $locateId = 0
     ): array {
         $page = max(1, $page);
         $limit = max(1, min(100, $limit));
@@ -151,12 +152,6 @@ final class GameRepository
         $countRow = Database::fetchOne($countSql, $params);
         $total = (int)($countRow['total'] ?? 0);
 
-        $totalPages = max(1, (int)ceil($total / $limit));
-        if ($page > $totalPages) {
-            $page = $totalPages;
-        }
-        $offset = ($page - 1) * $limit;
-
         $sortMap = [
             'id'                => 'g.id',
             'title'             => 'g.title',
@@ -167,6 +162,25 @@ final class GameRepository
         ];
         $orderExpr = ($sortCol !== null && isset($sortMap[$sortCol])) ? $sortMap[$sortCol] : 'g.id';
         $dirSql = strtolower(trim($sortDir)) === 'asc' ? 'ASC' : 'DESC';
+
+        if ($locateId > 0 && $total > 0) {
+            $idRows = Database::fetchAll(
+                "SELECT g.id FROM `games` g LEFT JOIN `consoles` c ON c.id = g.console_id LEFT JOIN `categories` cat ON cat.id = g.category_id {$whereSql} ORDER BY {$orderExpr} {$dirSql}, g.id DESC",
+                $params
+            );
+            foreach ($idRows as $idx => $idRow) {
+                if ((int)$idRow['id'] === $locateId) {
+                    $page = (int)floor($idx / $limit) + 1;
+                    break;
+                }
+            }
+        }
+
+        $totalPages = max(1, (int)ceil($total / $limit));
+        if ($page > $totalPages) {
+            $page = $totalPages;
+        }
+        $offset = ($page - 1) * $limit;
 
         $sql = "
             SELECT 

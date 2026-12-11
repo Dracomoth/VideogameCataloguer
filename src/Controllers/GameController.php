@@ -108,8 +108,9 @@ final class GameController
             ];
             $sortCol = isset($q['sort']) && $q['sort'] !== '' ? (string)$q['sort'] : null;
             $sortDir = isset($q['dir']) ? (string)$q['dir'] : 'desc';
+            $locateId = isset($q['locate_id']) && is_numeric($q['locate_id']) ? (int)$q['locate_id'] : 0;
 
-            $paged = $this->repo->getPaginated($page, $limit, $filters, $sortCol, $sortDir);
+            $paged = $this->repo->getPaginated($page, $limit, $filters, $sortCol, $sortDir, $locateId);
             Response::json([
                 'games'     => $paged['games'],
                 'total'     => $paged['total'],

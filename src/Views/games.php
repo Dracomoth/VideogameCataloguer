@@ -2045,11 +2045,20 @@ async function loadGamesPage(overrides = {}, selectTargetId = null) {
     gridEl.loading = true;
   }
 
+  const locateId = (
+    (overrides.reason === 'search' || overrides.reason === 'filter') &&
+    selectedId !== null &&
+    Number(selectedId) > 0
+  ) ? Number(selectedId) : 0;
+
   const params = new URLSearchParams({
     page: String(currentGridState.page),
     limit: String(currentGridState.pageSize),
     _t: String(Date.now())
   });
+  if (locateId > 0) {
+    params.set('locate_id', String(locateId));
+  }
   if (currentGridState.search.trim() !== '') {
     params.set('q', currentGridState.search.trim());
   }
@@ -2099,6 +2108,13 @@ async function loadGamesPage(overrides = {}, selectTargetId = null) {
       selectGame(selectTargetId);
     }
     syncRowHighlight();
+
+    if (locateId > 0 && grid) {
+      const selectedRow = grid.querySelector('.vault-grid-tbody tr.vault-grid-row-selected');
+      if (selectedRow) {
+        selectedRow.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    }
 
     if (typeof window.refreshHeaderTelemetry === 'function') {
       window.refreshHeaderTelemetry();

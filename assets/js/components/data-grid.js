@@ -168,11 +168,12 @@ class DataGrid extends HTMLElement {
     this.loading = false;
   }
 
-  _dispatchServerQuery() {
+  _dispatchServerQuery(reason = 'query') {
     this.loading = true;
     this.dispatchEvent(new CustomEvent('server-query', {
       bubbles: true,
       detail: {
+        reason,
         page: this._currentPage,
         pageSize: this._pageSize,
         search: this._searchQuery,
@@ -747,7 +748,7 @@ class DataGrid extends HTMLElement {
           this._searchQuery = e.target.value;
           this._currentPage = 1;
           if (this._serverSide) {
-            this._dispatchServerQuery();
+            this._dispatchServerQuery('search');
           } else {
             this._applyDataPipeline();
           }
@@ -767,7 +768,7 @@ class DataGrid extends HTMLElement {
           this._activeFilters[key] = e.target.value;
           this._currentPage = 1;
           if (this._serverSide) {
-            this._dispatchServerQuery();
+            this._dispatchServerQuery('search');
           } else {
             this._applyDataPipeline();
           }
