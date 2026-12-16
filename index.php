@@ -162,6 +162,10 @@ $router->get('/api/games-portal/games', function (array $req) {
         'subcategory_id' => (int)($query['subcategory_id'] ?? 0),
         'language_id'    => (int)($query['language_id'] ?? 0),
         'status'         => (string)($query['status'] ?? 'all'),
+        'in_backlog'     => !empty($query['in_backlog']) && (string)$query['in_backlog'] !== '0',
+        'downloaded'     => !empty($query['downloaded']) && (string)$query['downloaded'] !== '0',
+        'web_emulated'   => !empty($query['web_emulated']) && (string)$query['web_emulated'] !== '0',
+        'translation'    => !empty($query['translation']) && (string)$query['translation'] !== '0',
     ];
 
     $repo = new \Vault\Repositories\GameRepository();

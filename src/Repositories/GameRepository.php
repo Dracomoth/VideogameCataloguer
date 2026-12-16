@@ -865,7 +865,7 @@ final class GameRepository
         // Determine collection & completion badge based on user criteria:
         // - Text: PENDING if game is not in collection, BACKLOG if in collection
         // - Color:
-        //   - red: if ANY main field is missing (name, year, language, publisher, category, subcategory) OR if in_collection=1 but no download file is provided
+        //   - red: if ANY main field is missing (name, year, language, publisher, category, subcategory), OR if in_collection=1 with no download file, OR if in_collection=0 with one or more download files
         //   - amber (gold, matching provided image): if base info complete but missing either/both images and/or tags/comments
         //   - green: if everything is properly filled up
         $title          = trim((string)($row['title'] ?? ($row['game'] ?? '')));
@@ -886,7 +886,8 @@ final class GameRepository
 
         $inCollection = ((int)($row['in_collection'] ?? 0)) === 1;
         $files        = $row['downloadable_files'] ?? [];
-        $hasDownload  = !$inCollection || !empty($files) || !empty($row['has_download_files']) || !empty($row['download_file_id']) || !empty($row['download_count']) || !empty($row['downloads_count']);
+        $hasFiles     = !empty($files) || !empty($row['has_download_files']) || !empty($row['download_file_id']) || !empty($row['download_count']) || !empty($row['downloads_count']);
+        $hasFileMismatch = ($inCollection && !$hasFiles) || (!$inCollection && $hasFiles);
 
         $hasScreenshot = !empty(trim((string)($row['screenshot_path'] ?? '')));
         $hasBoxart     = !empty(trim((string)($row['boxart_path'] ?? '')));
@@ -895,7 +896,7 @@ final class GameRepository
 
         $hasCompleteSecondary = $hasScreenshot && $hasBoxart && $hasTags && $hasComments;
 
-        if (!$hasMainInfo || !$hasDownload) {
+        if (!$hasMainInfo || $hasFileMismatch) {
             $row['collection_badge_color'] = 'red';
         } elseif (!$hasCompleteSecondary) {
             $row['collection_badge_color'] = 'amber';
@@ -1060,13 +1061,23 @@ final class GameRepository
         }
 
         $status = strtolower(trim((string)($filters['status'] ?? 'all')));
-        if ($status === 'backlog') {
+        $inBacklog    = !empty($filters['in_backlog']) || $status === 'backlog';
+        $downloaded   = !empty($filters['downloaded']) || $status === 'downloaded';
+        $webEmulated  = !empty($filters['web_emulated']) || $status === 'web_emulated';
+        $translation  = !empty($filters['translation']);
+
+        if ($inBacklog) {
             $conditions[] = "g.in_collection = 1";
-        } elseif ($status === 'downloaded') {
+        }
+        if ($downloaded) {
             $needsPlayerJoin = true;
             $conditions[] = "(COALESCE(pg.is_downloaded, 0) = 1 OR COALESCE(pg.download_count, 0) > 0)";
-        } elseif ($status === 'web_emulated') {
+        }
+        if ($webEmulated) {
             $conditions[] = "(COALESCE(c.is_browser_emulable, 0) = 1 OR (COALESCE(c.is_for_reference, 0) = 1 AND COALESCE(c.master_reference_id, 0) > 0 AND EXISTS (SELECT 1 FROM `consoles` mc WHERE mc.id = c.master_reference_id AND mc.is_browser_emulable = 1)))";
+        }
+        if ($translation) {
+            $conditions[] = "g.is_translation = 1";
         }
 
         $whereSql = !empty($conditions) ? ('WHERE ' . implode(' AND ', $conditions)) : '';

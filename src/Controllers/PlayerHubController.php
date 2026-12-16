@@ -52,6 +52,11 @@ final class PlayerHubController
             'category_id'    => $initialCategoryId,
             'subcategory_id' => $initialSubcategoryId,
             'q'              => $initialSearch,
+            'player_id'      => (int)(Auth::id() ?? 0),
+            'in_backlog'     => !empty($_GET['in_backlog']) && (string)$_GET['in_backlog'] !== '0',
+            'downloaded'     => !empty($_GET['downloaded']) && (string)$_GET['downloaded'] !== '0',
+            'web_emulated'   => !empty($_GET['web_emulated']) && (string)$_GET['web_emulated'] !== '0',
+            'translation'    => !empty($_GET['translation']) && (string)$_GET['translation'] !== '0',
         ];
 
         $initialCount = $this->repo->countMatching($initialFilters);
@@ -168,11 +173,21 @@ final class PlayerHubController
         $subcategory = $_GET['subcategory_id'] ?? ($request['subcategory_id'] ?? null);
         $search = $_GET['contains'] ?? ($_GET['q'] ?? ($_GET['query'] ?? ($request['contains'] ?? ($request['q'] ?? ''))));
 
+        $inBacklog    = $_GET['in_backlog'] ?? ($request['in_backlog'] ?? null);
+        $downloaded   = $_GET['downloaded'] ?? ($request['downloaded'] ?? null);
+        $webEmulated  = $_GET['web_emulated'] ?? ($request['web_emulated'] ?? null);
+        $translation  = $_GET['translation'] ?? ($request['translation'] ?? null);
+
         return [
             'platform_id'    => !empty($platform) ? (int)$platform : 0,
             'category_id'    => !empty($category) ? (int)$category : 0,
             'subcategory_id' => !empty($subcategory) ? (int)$subcategory : 0,
             'q'              => trim((string)$search),
+            'player_id'      => (int)(Auth::id() ?? 0),
+            'in_backlog'     => !empty($inBacklog) && (string)$inBacklog !== '0',
+            'downloaded'     => !empty($downloaded) && (string)$downloaded !== '0',
+            'web_emulated'   => !empty($webEmulated) && (string)$webEmulated !== '0',
+            'translation'    => !empty($translation) && (string)$translation !== '0',
         ];
     }
 }

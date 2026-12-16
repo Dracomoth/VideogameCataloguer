@@ -130,9 +130,10 @@ if ($initialQ === '' && !empty($_GET['publisher_id'])) {
 
 $initialOrd = strtolower(trim((string)($_GET['order'] ?? 'asc')));
 $initialStatus = strtolower(trim((string)($_GET['status'] ?? ($_GET['collection'] ?? 'all'))));
-if (!in_array($initialStatus, ['all', 'backlog', 'downloaded', 'web_emulated'], true)) {
-    $initialStatus = 'all';
-}
+$initialBacklog     = (!empty($_GET['in_backlog']) && (string)$_GET['in_backlog'] !== '0') || $initialStatus === 'backlog';
+$initialDownloaded  = (!empty($_GET['downloaded']) && (string)$_GET['downloaded'] !== '0') || $initialStatus === 'downloaded';
+$initialWebEmulated = (!empty($_GET['web_emulated']) && (string)$_GET['web_emulated'] !== '0') || $initialStatus === 'web_emulated';
+$initialTranslation = !empty($_GET['translation']) && (string)$_GET['translation'] !== '0';
 
 $initialPage = max(1, (int)($_GET['page'] ?? 1));
 $initialLimit = (int)($_GET['limit'] ?? 24);
@@ -147,7 +148,10 @@ $initialFilters = [
     'category_id'    => $initialCat,
     'subcategory_id' => $initialSub,
     'language_id'    => $initialLan,
-    'status'         => $initialStatus,
+    'in_backlog'     => $initialBacklog,
+    'downloaded'     => $initialDownloaded,
+    'web_emulated'   => $initialWebEmulated,
+    'translation'    => $initialTranslation,
 ];
 
 $pagedResult = $gameRepo->getGamePortalPaginated(
@@ -1928,6 +1932,112 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
 .gp-grid-loader.is-active {
   display: flex;
 }
+
+/* --------------------------------------------------------------------------
+   Collapsible Advanced Filters Panel
+   -------------------------------------------------------------------------- */
+.game-advanced-filters-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.game-advanced-filters-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.btn-advanced-filters-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.55);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.btn-advanced-filters-toggle:hover {
+  background: rgba(30, 41, 59, 0.85);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #fff;
+}
+.btn-advanced-filters-toggle.has-active {
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #7dd3fc;
+}
+.adv-toggle-chevron {
+  display: inline-block;
+  font-size: 10px;
+  transition: transform 0.18s ease;
+}
+.btn-advanced-filters-toggle[aria-expanded="true"] .adv-toggle-chevron {
+  transform: rotate(180deg);
+}
+.game-advanced-filters-badge {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.22);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  color: #38bdf8;
+  font-size: 11px;
+  font-weight: 700;
+}
+.game-advanced-filters-panel {
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(15, 23, 42, 0.5);
+}
+.game-advanced-filters-panel.is-open {
+  display: flex;
+}
+.game-adv-checkbox-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(30, 41, 59, 0.55);
+  color: #cbd5e1;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.game-adv-checkbox-pill:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #fff;
+}
+.game-adv-checkbox-pill:has(input:checked) {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #e0f2fe;
+}
+.game-adv-checkbox-pill input[type="checkbox"] {
+  accent-color: #38bdf8;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  cursor: pointer;
+}
 </style>
 
 <div class="game-portal-wrapper">
@@ -2003,24 +2113,52 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
         <?php endforeach; ?>
       </select>
 
-      <!-- Collection / Status Filter -->
-      <select id="gameStatusFilter" class="game-select-filter" aria-label="Filter by Collection Status">
-        <option value="all" <?= $initialStatus === 'all' ? 'selected' : '' ?>>All Games</option>
-        <option value="backlog" <?= $initialStatus === 'backlog' ? 'selected' : '' ?>>In Backlog</option>
-        <option value="downloaded" <?= $initialStatus === 'downloaded' ? 'selected' : '' ?>>Downloaded</option>
-        <option value="web_emulated" <?= $initialStatus === 'web_emulated' ? 'selected' : '' ?>>Web Emulated</option>
-      </select>
-
-      <!-- Reset Filters Button -->
+      <!-- Reset Filters Button (shown next to Languages when any filter is active) -->
       <button type="button" id="btnResetFilters" class="btn-reset-filters" title="Reset all filters">
         <span>✕</span>
         <span>Clear Filters</span>
       </button>
     </div>
 
-    <!-- Summary Stats -->
-    <div class="filter-summary-stats" id="gameFilterStatsText">
-      Loading games library...
+    <!-- Collapsible Advanced Filters (collapsed by default) -->
+    <div class="game-advanced-filters-wrap">
+      <div class="game-advanced-filters-header">
+        <button
+          type="button"
+          id="btnToggleAdvancedFilters"
+          class="btn-advanced-filters-toggle"
+          aria-expanded="false"
+          aria-controls="gameAdvancedFiltersPanel"
+        >
+          <span class="adv-toggle-chevron">▾</span>
+          <span>Advanced Filters</span>
+          <span id="gameAdvancedFiltersBadge" class="game-advanced-filters-badge">0</span>
+        </button>
+
+        <!-- Summary Stats -->
+        <div class="filter-summary-stats" id="gameFilterStatsText">
+          Loading games library...
+        </div>
+      </div>
+
+      <div id="gameAdvancedFiltersPanel" class="game-advanced-filters-panel" role="region" aria-label="Advanced Filters">
+        <label class="game-adv-checkbox-pill" for="chkFilterBacklog">
+          <input type="checkbox" id="chkFilterBacklog" <?= $initialBacklog ? 'checked' : '' ?>>
+          <span>In Backlog</span>
+        </label>
+        <label class="game-adv-checkbox-pill" for="chkFilterDownloaded">
+          <input type="checkbox" id="chkFilterDownloaded" <?= $initialDownloaded ? 'checked' : '' ?>>
+          <span>Downloaded</span>
+        </label>
+        <label class="game-adv-checkbox-pill" for="chkFilterWebEmulated">
+          <input type="checkbox" id="chkFilterWebEmulated" <?= $initialWebEmulated ? 'checked' : '' ?>>
+          <span>Web Emulated</span>
+        </label>
+        <label class="game-adv-checkbox-pill" for="chkFilterTranslation">
+          <input type="checkbox" id="chkFilterTranslation" <?= $initialTranslation ? 'checked' : '' ?>>
+          <span>Translation</span>
+        </label>
+      </div>
     </div>
   </section>
 
@@ -2359,7 +2497,10 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
   let currentCategoryFilter     = <?= $initialCat ?>;
   let currentSubcategoryFilter  = <?= $initialSub ?>;
   let currentLanguageFilter     = <?= $initialLan ?>;
-  let currentStatusFilter       = '<?= View::e($initialStatus) ?>';
+  let currentFilterBacklog      = <?= $initialBacklog ? 'true' : 'false' ?>;
+  let currentFilterDownloaded   = <?= $initialDownloaded ? 'true' : 'false' ?>;
+  let currentFilterWebEmulated  = <?= $initialWebEmulated ? 'true' : 'false' ?>;
+  let currentFilterTranslation  = <?= $initialTranslation ? 'true' : 'false' ?>;
   let currentSortAsc            = <?= $initialOrd === 'desc' ? 'false' : 'true' ?>;
   let currentPage               = Number(paginationState.page) || 1;
   let currentPageSize           = Number(paginationState.limit) || 24;
@@ -2393,7 +2534,13 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
   const gameCategoryFilter      = document.getElementById('gameCategoryFilter');
   const gameSubcategoryFilter   = document.getElementById('gameSubcategoryFilter');
   const gameLanguageFilter      = document.getElementById('gameLanguageFilter');
-  const gameStatusFilter        = document.getElementById('gameStatusFilter');
+  const btnToggleAdvancedFilters = document.getElementById('btnToggleAdvancedFilters');
+  const gameAdvancedFiltersBadge = document.getElementById('gameAdvancedFiltersBadge');
+  const gameAdvancedFiltersPanel = document.getElementById('gameAdvancedFiltersPanel');
+  const chkFilterBacklog        = document.getElementById('chkFilterBacklog');
+  const chkFilterDownloaded     = document.getElementById('chkFilterDownloaded');
+  const chkFilterWebEmulated    = document.getElementById('chkFilterWebEmulated');
+  const chkFilterTranslation    = document.getElementById('chkFilterTranslation');
   const btnResetFilters         = document.getElementById('btnResetFilters');
   const gameFilterStatsText     = document.getElementById('gameFilterStatsText');
 
@@ -2677,10 +2824,34 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       });
     }
 
-    // 5c. Status Filter Dropdown (All Games / In Backlog / Downloaded)
-    if (gameStatusFilter) {
-      gameStatusFilter.addEventListener('change', (e) => {
-        currentStatusFilter = e.target.value || 'all';
+    // 5c. Collapsible Advanced Filters & Combinable Checkboxes
+    if (btnToggleAdvancedFilters && gameAdvancedFiltersPanel) {
+      btnToggleAdvancedFilters.addEventListener('click', () => {
+        const isOpen = gameAdvancedFiltersPanel.classList.toggle('is-open');
+        btnToggleAdvancedFilters.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      });
+    }
+    if (chkFilterBacklog) {
+      chkFilterBacklog.addEventListener('change', (e) => {
+        currentFilterBacklog = Boolean(e.target.checked);
+        applyFilterChange();
+      });
+    }
+    if (chkFilterDownloaded) {
+      chkFilterDownloaded.addEventListener('change', (e) => {
+        currentFilterDownloaded = Boolean(e.target.checked);
+        applyFilterChange();
+      });
+    }
+    if (chkFilterWebEmulated) {
+      chkFilterWebEmulated.addEventListener('change', (e) => {
+        currentFilterWebEmulated = Boolean(e.target.checked);
+        applyFilterChange();
+      });
+    }
+    if (chkFilterTranslation) {
+      chkFilterTranslation.addEventListener('change', (e) => {
+        currentFilterTranslation = Boolean(e.target.checked);
         applyFilterChange();
       });
     }
@@ -2692,7 +2863,10 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       currentCategoryFilter = 0;
       currentSubcategoryFilter = 0;
       currentLanguageFilter = 0;
-      currentStatusFilter = 'all';
+      currentFilterBacklog = false;
+      currentFilterDownloaded = false;
+      currentFilterWebEmulated = false;
+      currentFilterTranslation = false;
       currentLetter = 'ALL';
 
       gameSearchInput.value = '';
@@ -2702,7 +2876,10 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       setupSubcategoryCascade();
       gameSubcategoryFilter.value = '0';
       if (gameLanguageFilter) gameLanguageFilter.value = '0';
-      if (gameStatusFilter) gameStatusFilter.value = 'all';
+      if (chkFilterBacklog) chkFilterBacklog.checked = false;
+      if (chkFilterDownloaded) chkFilterDownloaded.checked = false;
+      if (chkFilterWebEmulated) chkFilterWebEmulated.checked = false;
+      if (chkFilterTranslation) chkFilterTranslation.checked = false;
 
       const pills = gameAlphabetPillRay.querySelectorAll('.game-alphabet-pill');
       pills.forEach(p => p.classList.toggle('active', p.dataset.letter === 'ALL'));
@@ -2840,8 +3017,14 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
         gameConsoleFilter.value = String(currentConsoleFilter);
         currentLanguageFilter = 0;
         if (gameLanguageFilter) gameLanguageFilter.value = '0';
-        currentStatusFilter = 'all';
-        if (gameStatusFilter) gameStatusFilter.value = 'all';
+        currentFilterBacklog = false;
+        currentFilterDownloaded = false;
+        currentFilterWebEmulated = false;
+        currentFilterTranslation = false;
+        if (chkFilterBacklog) chkFilterBacklog.checked = false;
+        if (chkFilterDownloaded) chkFilterDownloaded.checked = false;
+        if (chkFilterWebEmulated) chkFilterWebEmulated.checked = false;
+        if (chkFilterTranslation) chkFilterTranslation.checked = false;
         currentLetter = 'ALL';
         currentSearchQuery = '';
         gameSearchInput.value = '';
@@ -2874,8 +3057,14 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
 
         currentLanguageFilter = 0;
         if (gameLanguageFilter) gameLanguageFilter.value = '0';
-        currentStatusFilter = 'all';
-        if (gameStatusFilter) gameStatusFilter.value = 'all';
+        currentFilterBacklog = false;
+        currentFilterDownloaded = false;
+        currentFilterWebEmulated = false;
+        currentFilterTranslation = false;
+        if (chkFilterBacklog) chkFilterBacklog.checked = false;
+        if (chkFilterDownloaded) chkFilterDownloaded.checked = false;
+        if (chkFilterWebEmulated) chkFilterWebEmulated.checked = false;
+        if (chkFilterTranslation) chkFilterTranslation.checked = false;
         currentLetter = 'ALL';
         currentSearchQuery = '';
         gameSearchInput.value = '';
@@ -2913,16 +3102,24 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
     const hasCategory = currentCategoryFilter > 0;
     const hasSubcategory = currentSubcategoryFilter > 0;
     const hasLanguage = currentLanguageFilter > 0;
-    const hasStatus = currentStatusFilter !== 'all';
+    const advCount = (currentFilterBacklog ? 1 : 0)
+      + (currentFilterDownloaded ? 1 : 0)
+      + (currentFilterWebEmulated ? 1 : 0)
+      + (currentFilterTranslation ? 1 : 0);
+    const hasAdvanced = advCount > 0;
     const hasQuery = currentSearchQuery !== '';
 
     gameConsoleFilter.classList.toggle('active-filter', hasConsole);
     gameCategoryFilter.classList.toggle('active-filter', hasCategory);
     gameSubcategoryFilter.classList.toggle('active-filter', hasSubcategory);
     if (gameLanguageFilter) gameLanguageFilter.classList.toggle('active-filter', hasLanguage);
-    if (gameStatusFilter) gameStatusFilter.classList.toggle('active-filter', hasStatus);
+    if (btnToggleAdvancedFilters) btnToggleAdvancedFilters.classList.toggle('has-active', hasAdvanced);
+    if (gameAdvancedFiltersBadge) {
+      gameAdvancedFiltersBadge.textContent = String(advCount);
+      gameAdvancedFiltersBadge.style.display = hasAdvanced ? 'inline-flex' : 'none';
+    }
 
-    const hasAnyFilter = hasConsole || hasCategory || hasSubcategory || hasLanguage || hasStatus || hasQuery;
+    const hasAnyFilter = hasConsole || hasCategory || hasSubcategory || hasLanguage || hasAdvanced || hasQuery;
     btnResetFilters.style.display = hasAnyFilter ? 'inline-flex' : 'none';
   }
 
@@ -2971,7 +3168,10 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
     if (currentCategoryFilter > 0) params.set('category_id', String(currentCategoryFilter));
     if (currentSubcategoryFilter > 0) params.set('subcategory_id', String(currentSubcategoryFilter));
     if (currentLanguageFilter > 0) params.set('language_id', String(currentLanguageFilter));
-    if (currentStatusFilter && currentStatusFilter !== 'all') params.set('status', currentStatusFilter);
+    if (currentFilterBacklog) params.set('in_backlog', '1');
+    if (currentFilterDownloaded) params.set('downloaded', '1');
+    if (currentFilterWebEmulated) params.set('web_emulated', '1');
+    if (currentFilterTranslation) params.set('translation', '1');
     params.set('order', currentSortAsc ? 'asc' : 'desc');
     if (includeLetters) params.set('include_letters', '1');
 
@@ -4041,9 +4241,10 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       if (currentLanguageFilter > 0) {
         params.set('language', currentLanguageFilter);
       }
-      if (currentStatusFilter && currentStatusFilter !== 'all') {
-        params.set('status', currentStatusFilter);
-      }
+      if (currentFilterBacklog) params.set('in_backlog', '1');
+      if (currentFilterDownloaded) params.set('downloaded', '1');
+      if (currentFilterWebEmulated) params.set('web_emulated', '1');
+      if (currentFilterTranslation) params.set('translation', '1');
       if (!currentSortAsc) {
         params.set('order', 'desc');
       }
@@ -4066,7 +4267,10 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       category: currentCategoryFilter,
       subcategory: currentSubcategoryFilter,
       language: currentLanguageFilter,
-      status: currentStatusFilter,
+      in_backlog: currentFilterBacklog,
+      downloaded: currentFilterDownloaded,
+      web_emulated: currentFilterWebEmulated,
+      translation: currentFilterTranslation,
       sortAsc: currentSortAsc,
       page: currentPage,
       limit: currentPageSize
@@ -4085,10 +4289,13 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       currentCategoryFilter = state.category || 0;
       currentSubcategoryFilter = state.subcategory || 0;
       currentLanguageFilter = state.language || 0;
-      currentStatusFilter = state.status || 'all';
+      currentFilterBacklog = Boolean(state.in_backlog);
+      currentFilterDownloaded = Boolean(state.downloaded);
+      currentFilterWebEmulated = Boolean(state.web_emulated);
+      currentFilterTranslation = Boolean(state.translation);
       currentSortAsc = state.sortAsc !== false;
       currentPage = Number(state.page) || 1;
-      currentPageSize = Number(state.limit) || 48;
+      currentPageSize = Number(state.limit) || 24;
 
       gameSearchInput.value = currentSearchQuery;
       gameClearSearchBtn.style.display = currentSearchQuery ? 'block' : 'none';
@@ -4097,7 +4304,10 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       setupSubcategoryCascade();
       gameSubcategoryFilter.value = String(currentSubcategoryFilter);
       if (gameLanguageFilter) gameLanguageFilter.value = String(currentLanguageFilter);
-      if (gameStatusFilter) gameStatusFilter.value = currentStatusFilter;
+      if (chkFilterBacklog) chkFilterBacklog.checked = currentFilterBacklog;
+      if (chkFilterDownloaded) chkFilterDownloaded.checked = currentFilterDownloaded;
+      if (chkFilterWebEmulated) chkFilterWebEmulated.checked = currentFilterWebEmulated;
+      if (chkFilterTranslation) chkFilterTranslation.checked = currentFilterTranslation;
       if (gpPageSizeSelect) gpPageSizeSelect.value = String(currentPageSize);
 
       const pills = gameAlphabetPillRay.querySelectorAll('.game-alphabet-pill');
@@ -4123,7 +4333,10 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       const urlLan = urlParams.get('language') || urlParams.get('language_id');
       currentLanguageFilter = urlLan ? (Number(urlLan) || 0) : 0;
       const urlStatus = (urlParams.get('status') || urlParams.get('collection') || 'all').toLowerCase();
-      currentStatusFilter = ['all', 'backlog', 'downloaded', 'web_emulated'].includes(urlStatus) ? urlStatus : 'all';
+      currentFilterBacklog = (urlParams.get('in_backlog') === '1') || urlStatus === 'backlog';
+      currentFilterDownloaded = (urlParams.get('downloaded') === '1') || urlStatus === 'downloaded';
+      currentFilterWebEmulated = (urlParams.get('web_emulated') === '1') || urlStatus === 'web_emulated';
+      currentFilterTranslation = urlParams.get('translation') === '1';
       currentPage = Math.max(1, Number(urlParams.get('page')) || 1);
       const urlLimit = Number(urlParams.get('limit')) || 24;
       currentPageSize = [24, 48, 96].includes(urlLimit) ? urlLimit : 24;
@@ -4135,7 +4348,10 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       setupSubcategoryCascade();
       gameSubcategoryFilter.value = String(currentSubcategoryFilter);
       if (gameLanguageFilter) gameLanguageFilter.value = String(currentLanguageFilter);
-      if (gameStatusFilter) gameStatusFilter.value = currentStatusFilter;
+      if (chkFilterBacklog) chkFilterBacklog.checked = currentFilterBacklog;
+      if (chkFilterDownloaded) chkFilterDownloaded.checked = currentFilterDownloaded;
+      if (chkFilterWebEmulated) chkFilterWebEmulated.checked = currentFilterWebEmulated;
+      if (chkFilterTranslation) chkFilterTranslation.checked = currentFilterTranslation;
       if (gpPageSizeSelect) gpPageSizeSelect.value = String(currentPageSize);
 
       updateActiveFilterStyles();

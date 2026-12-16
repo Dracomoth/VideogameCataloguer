@@ -1149,6 +1149,103 @@ $canAccessPlayer = \Vault\Auth\Auth::canRead('player') || \Vault\Auth\Auth::canW
     font-size: 17px !important;
   }
 }
+/* Collapsible Advanced Filters */
+.hub-advanced-filters-wrap {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.btn-hub-advanced-toggle {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.6);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.btn-hub-advanced-toggle:hover {
+  background: rgba(30, 41, 59, 0.9);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #fff;
+}
+.btn-hub-advanced-toggle.has-active {
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #7dd3fc;
+}
+.hub-adv-chevron {
+  display: inline-block;
+  font-size: 10px;
+  transition: transform 0.18s ease;
+}
+.btn-hub-advanced-toggle[aria-expanded="true"] .hub-adv-chevron {
+  transform: rotate(180deg);
+}
+.hub-adv-badge {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.22);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  color: #38bdf8;
+  font-size: 11px;
+  font-weight: 700;
+}
+.hub-advanced-filters-panel {
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(15, 23, 42, 0.55);
+}
+.hub-advanced-filters-panel.is-open {
+  display: flex;
+}
+.hub-adv-checkbox-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(30, 41, 59, 0.55);
+  color: #cbd5e1;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.hub-adv-checkbox-pill:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #fff;
+}
+.hub-adv-checkbox-pill:has(input:checked) {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #e0f2fe;
+}
+.hub-adv-checkbox-pill input[type="checkbox"] {
+  accent-color: #38bdf8;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  cursor: pointer;
+}
 </style>
 
 <div class="player-hub-wrapper">
@@ -1247,6 +1344,41 @@ $canAccessPlayer = \Vault\Auth\Auth::canRead('player') || \Vault\Auth\Auth::canW
           </select>
           <span class="criteria-arrow">▼</span>
         </div>
+      </div>
+    </div>
+
+    <!-- Collapsible Advanced Filters (collapsed by default) -->
+    <div class="hub-advanced-filters-wrap">
+      <button
+        type="button"
+        id="btnToggleHubAdvanced"
+        class="btn-hub-advanced-toggle"
+        onclick="toggleHubAdvancedFilters()"
+        aria-expanded="false"
+        aria-controls="hubAdvancedFiltersPanel"
+      >
+        <span class="hub-adv-chevron">▾</span>
+        <span>Advanced Filters</span>
+        <span id="hubAdvancedBadge" class="hub-adv-badge">0</span>
+      </button>
+
+      <div id="hubAdvancedFiltersPanel" class="hub-advanced-filters-panel" role="region" aria-label="Advanced Filters">
+        <label class="hub-adv-checkbox-pill" for="hubChkBacklog">
+          <input type="checkbox" id="hubChkBacklog" onchange="onCriteriaChange()" <?= !empty($initialFilters['in_backlog']) ? 'checked' : '' ?>>
+          <span>In Backlog</span>
+        </label>
+        <label class="hub-adv-checkbox-pill" for="hubChkDownloaded">
+          <input type="checkbox" id="hubChkDownloaded" onchange="onCriteriaChange()" <?= !empty($initialFilters['downloaded']) ? 'checked' : '' ?>>
+          <span>Downloaded</span>
+        </label>
+        <label class="hub-adv-checkbox-pill" for="hubChkWebEmulated">
+          <input type="checkbox" id="hubChkWebEmulated" onchange="onCriteriaChange()" <?= !empty($initialFilters['web_emulated']) ? 'checked' : '' ?>>
+          <span>Web Emulated</span>
+        </label>
+        <label class="hub-adv-checkbox-pill" for="hubChkTranslation">
+          <input type="checkbox" id="hubChkTranslation" onchange="onCriteriaChange()" <?= !empty($initialFilters['translation']) ? 'checked' : '' ?>>
+          <span>Translation</span>
+        </label>
       </div>
     </div>
 
@@ -1445,8 +1577,32 @@ let galleryLoaded = false;
 let currentPickedId = <?= !empty($initialGame['id']) ? (int)$initialGame['id'] : 'null' ?>;
 
 document.addEventListener('DOMContentLoaded', () => {
+  updateHubAdvancedBadge();
   updateShowcaseBreadcrumb();
 });
+
+function toggleHubAdvancedFilters() {
+  const btn = document.getElementById('btnToggleHubAdvanced');
+  const panel = document.getElementById('hubAdvancedFiltersPanel');
+  if (!btn || !panel) return;
+  const isOpen = panel.classList.toggle('is-open');
+  btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+}
+
+function updateHubAdvancedBadge() {
+  const btn = document.getElementById('btnToggleHubAdvanced');
+  const badge = document.getElementById('hubAdvancedBadge');
+  const count = ['hubChkBacklog', 'hubChkDownloaded', 'hubChkWebEmulated', 'hubChkTranslation']
+    .reduce((acc, id) => {
+      const el = document.getElementById(id);
+      return acc + (el && el.checked ? 1 : 0);
+    }, 0);
+  if (btn) btn.classList.toggle('has-active', count > 0);
+  if (badge) {
+    badge.textContent = String(count);
+    badge.style.display = count > 0 ? 'inline-flex' : 'none';
+  }
+}
 
 /**
  * Returns current criteria filters object from DOM inputs.
@@ -1454,12 +1610,20 @@ document.addEventListener('DOMContentLoaded', () => {
 function getActiveFilters() {
   const containsInput = document.getElementById('hubContainsInput');
   const qVal = containsInput ? containsInput.value.trim() : currentSearchQuery.trim();
+  const isChecked = (id) => {
+    const el = document.getElementById(id);
+    return el && el.checked ? '1' : '';
+  };
 
   return {
     platform_id: document.getElementById('platformSelect').value || '',
     category_id: document.getElementById('categorySelect').value || '',
     subcategory_id: document.getElementById('subcategorySelect').value || '',
     q: qVal,
+    in_backlog: isChecked('hubChkBacklog'),
+    downloaded: isChecked('hubChkDownloaded'),
+    web_emulated: isChecked('hubChkWebEmulated'),
+    translation: isChecked('hubChkTranslation'),
   };
 }
 
@@ -1479,6 +1643,12 @@ function resetCriteria() {
     clearBtn.style.display = 'none';
   }
   currentSearchQuery = '';
+
+  ['hubChkBacklog', 'hubChkDownloaded', 'hubChkWebEmulated', 'hubChkTranslation'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.checked = false;
+  });
+  updateHubAdvancedBadge();
 
   // Reset subcategory dropdown to all
   onCategoryChange();
@@ -1571,6 +1741,7 @@ function onCategoryChange() {
  * Fired when any criteria dropdown changes.
  */
 function onCriteriaChange() {
+  updateHubAdvancedBadge();
   updateMatchCount();
   updateShowcaseBreadcrumb();
   if (isOthersOpen) {

@@ -57,15 +57,17 @@ final class PlayerHubRepository
     }
 
     /**
-     * Builds WHERE clause and bound parameters for Player Hub filters.
+     * Builds WHERE clause, optional joins, and bound parameters for Player Hub filters.
      *
      * @param array<string, mixed> $filters
-     * @return array{sql: string, params: array<string, mixed>}
+     * @return array{sql: string, joins: string, params: array<string, mixed>, needsConsoleJoin: bool, needsPlayerJoin: bool}
      */
     private function buildWhereClause(array $filters): array
     {
         $conditions = [];
         $params = [];
+        $needsConsoleJoin = false;
+        $needsPlayerJoin = false;
 
         $platformId = !empty($filters['platform_id']) ? (int)$filters['platform_id'] : 0;
         if ($platformId > 0) {
@@ -94,9 +96,40 @@ final class PlayerHubRepository
             $params[':search3'] = $searchPattern;
         }
 
+        if (!empty($filters['in_backlog'])) {
+            $conditions[] = "g.in_collection = 1";
+        }
+        if (!empty($filters['downloaded'])) {
+            $needsPlayerJoin = true;
+            $conditions[] = "(COALESCE(pg.is_downloaded, 0) = 1 OR COALESCE(pg.download_count, 0) > 0)";
+        }
+        if (!empty($filters['web_emulated'])) {
+            $needsConsoleJoin = true;
+            $conditions[] = "(COALESCE(c.is_browser_emulable, 0) = 1 OR (COALESCE(c.is_for_reference, 0) = 1 AND COALESCE(c.master_reference_id, 0) > 0 AND EXISTS (SELECT 1 FROM `consoles` mc WHERE mc.id = c.master_reference_id AND mc.is_browser_emulable = 1)))";
+        }
+        if (!empty($filters['translation'])) {
+            $conditions[] = "g.is_translation = 1";
+        }
+
+        $joins = '';
+        if ($needsConsoleJoin) {
+            $joins .= "\n            LEFT JOIN `consoles` c ON c.id = g.console_id";
+        }
+        if ($needsPlayerJoin) {
+            $playerId = (int)($filters['player_id'] ?? 0);
+            $joins .= "\n            LEFT JOIN `player_games` pg ON pg.game_id = g.id AND pg.player_id = :player_id";
+            $params[':player_id'] = $playerId;
+        }
+
         $sql = !empty($conditions) ? 'WHERE ' . implode(' AND ', $conditions) : '';
 
-        return ['sql' => $sql, 'params' => $params];
+        return [
+            'sql'              => $sql,
+            'joins'            => $joins,
+            'params'           => $params,
+            'needsConsoleJoin' => $needsConsoleJoin,
+            'needsPlayerJoin'  => $needsPlayerJoin,
+        ];
     }
 
     /**
@@ -108,7 +141,7 @@ final class PlayerHubRepository
     public function countMatching(array $filters): int
     {
         $where = $this->buildWhereClause($filters);
-        $sql = "SELECT COUNT(*) AS total FROM `games` g {$where['sql']}";
+        $sql = "SELECT COUNT(*) AS total FROM `games` g {$where['joins']} {$where['sql']}";
         $row = Database::fetchOne($sql, $where['params']);
 
         return (int)($row['total'] ?? 0);
@@ -133,6 +166,11 @@ final class PlayerHubRepository
                 $sqlWhere .= ($sqlWhere === '' ? 'WHERE ' : ' AND ') . 'g.id != :exclude_id';
                 $params[':exclude_id'] = $excludeId;
             }
+        }
+
+        $playerJoin = '';
+        if ($where['needsPlayerJoin']) {
+            $playerJoin = "\n            LEFT JOIN `player_games` pg ON pg.game_id = g.id AND pg.player_id = :player_id";
         }
 
         $sql = "
@@ -169,6 +207,7 @@ final class PlayerHubRepository
             LEFT JOIN `subcategories` sub ON sub.id = g.subcategory_id
             LEFT JOIN `publishers` pub ON pub.id = g.publisher_id
             LEFT JOIN `languages` lang ON lang.id = g.language_id
+            {$playerJoin}
             {$sqlWhere}
             ORDER BY RAND()
             LIMIT 1
@@ -247,6 +286,7 @@ final class PlayerHubRepository
                 g.boxart_path,
                 g.updated
             FROM `games` g
+            {$where['joins']}
             {$where['sql']}
             ORDER BY g.title ASC
             LIMIT {$limit}
