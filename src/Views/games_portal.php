@@ -640,6 +640,42 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
 .game-card:hover .game-card-cover-img {
   transform: scale(1.04);
 }
+.game-card-cover-badges {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: auto;
+}
+.game-card-mini-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(4px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.game-card-mini-icon:hover {
+  transform: scale(1.1);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.game-card-mini-icon.icon-translated {
+  color: #38bdf8;
+}
+.game-card-mini-icon.icon-not-backlog {
+  color: #fbbf24;
+}
+.game-card-mini-icon.icon-not-emulated {
+  color: #f87171;
+}
 .game-card-info {
   display: flex;
   flex-direction: column;
@@ -2307,6 +2343,19 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
             </span>
           </div>
 
+          <!-- Original Name (from original_id when translated) -->
+          <div class="game-detail-spec-row" id="detailOriginalNameRow" style="display: none;">
+            <span class="spec-label">Original Name</span>
+            <span class="spec-value">
+              <a href="#" class="game-portal-link" id="detailOriginalNameLink" title="View Original Game">
+                <span id="detailOriginalNameValue">—</span>
+                <svg viewBox="0 0 20 20" fill="currentColor" width="13" height="13">
+                  <path fill-rule="evenodd" d="M5.22 14.78a.75.75 0 001.06 0l7.22-7.22v5.69a.75.75 0 001.5 0v-7.5a.75.75 0 00-.75-.75h-7.5a.75.75 0 000 1.5h5.69l-7.22 7.22a.75.75 0 000 1.06z" clip-rule="evenodd"/>
+                </svg>
+              </a>
+            </span>
+          </div>
+
           <!-- Year -->
           <div class="game-detail-spec-row">
             <span class="spec-label">Release Year</span>
@@ -2579,6 +2628,9 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
   const detailMakerValue        = document.getElementById('detailMakerValue');
   const detailConsoleLink       = document.getElementById('detailConsoleLink');
   const detailConsoleValue      = document.getElementById('detailConsoleValue');
+  const detailOriginalNameRow   = document.getElementById('detailOriginalNameRow');
+  const detailOriginalNameLink  = document.getElementById('detailOriginalNameLink');
+  const detailOriginalNameValue = document.getElementById('detailOriginalNameValue');
   const detailYearValue         = document.getElementById('detailYearValue');
   const detailCategoryValue     = document.getElementById('detailCategoryValue');
   const detailLanguageLink      = document.getElementById('detailLanguageLink');
@@ -3535,6 +3587,27 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
 
       const boxartUrl = formatImageUrl(game.boxart_path, FALLBACK_BOXART, game.updated);
 
+      const isTranslated = Number(game.is_translation) === 1;
+      const isNotBacklog = Number(game.in_collection) !== 1;
+      const conObj = ALL_CONSOLES.find(c => Number(c.id) === Number(game.console_id || 0));
+      const isWebEmulated = (Number(game.console_is_browser_emulable) === 1) ||
+        (conObj && (Number(conObj.is_browser_emulable) === 1 || conObj.is_browser_emulable === true)) ||
+        (conObj && Number(conObj.is_for_reference) === 1 && Number(conObj.master_reference_id) > 0 && (() => {
+          const master = ALL_CONSOLES.find(m => Number(m.id) === Number(conObj.master_reference_id));
+          return Boolean(master && (Number(master.is_browser_emulable) === 1 || master.is_browser_emulable === true));
+        })());
+
+      let badgesHtml = '';
+      if (isTranslated) {
+        badgesHtml += `<span class="game-card-mini-icon icon-translated" title="Translated" aria-label="Translated"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" width="13" height="13"><circle cx="10" cy="10" r="7.5"/><ellipse cx="10" cy="10" rx="3.5" ry="7.5"/><path d="M2.8 10h14.4"/></svg></span>`;
+      }
+      if (isNotBacklog) {
+        badgesHtml += `<span class="game-card-mini-icon icon-not-backlog" title="Not on backlog" aria-label="Not on backlog"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><path d="M3.5 6.5h13v9.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1V6.5z"/><path d="M2.5 4h15v2.5h-15z"/><path d="M4 16L16 4"/></svg></span>`;
+      }
+      if (!isWebEmulated) {
+        badgesHtml += `<span class="game-card-mini-icon icon-not-emulated" title="Not web emulated" aria-label="Not web emulated"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><rect x="2.5" y="3.5" width="15" height="10.5" rx="1.5"/><path d="M7 17h6"/><path d="M4 16L16 4"/></svg></span>`;
+      }
+
       card.innerHTML = `
         <div class="game-card-cover-slot">
           <img 
@@ -3544,6 +3617,7 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
             loading="lazy"
             onerror="this.onerror=null; this.src='${FALLBACK_BOXART}';"
           >
+          ${badgesHtml ? `<div class="game-card-cover-badges">${badgesHtml}</div>` : ''}
         </div>
         <div class="game-card-info">
           <div class="game-card-title" title="${escapeHtml(game.title)}">${escapeHtml(game.title)}</div>
@@ -3893,6 +3967,24 @@ $safeInitialDetailJson = json_encode($initialDet, JSON_HEX_TAG | JSON_HEX_APOS |
       detailConsoleLink.style.cursor = 'default';
       detailConsoleLink.style.opacity = '1';
       if (consoleArrow) consoleArrow.style.display = 'none';
+    }
+
+    // 6b. Original Name (from original_id)
+    if (detailOriginalNameRow && detailOriginalNameValue && detailOriginalNameLink) {
+      if (game.original_id && Number(game.original_id) > 0 && game.original_game_title) {
+        detailOriginalNameValue.textContent = game.original_game_title;
+        detailOriginalNameLink.href = `/games-portal?id=${Number(game.original_id)}&mode=detail`;
+        detailOriginalNameLink.onclick = (e) => {
+          e.preventDefault();
+          openGameDetail({ id: Number(game.original_id) });
+        };
+        detailOriginalNameRow.style.display = '';
+      } else {
+        detailOriginalNameValue.textContent = '—';
+        detailOriginalNameLink.removeAttribute('href');
+        detailOriginalNameLink.onclick = null;
+        detailOriginalNameRow.style.display = 'none';
+      }
     }
 
     // 7. Year

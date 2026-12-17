@@ -283,13 +283,15 @@ final class GameRepository
                 cat.name AS category_name,
                 sub.name AS subcategory_name,
                 pub.name AS publisher_name,
-                lang.name AS language_name
+                lang.name AS language_name,
+                orig.title AS original_game_title
             FROM `games` g
             LEFT JOIN `consoles` c ON c.id = g.console_id
             LEFT JOIN `categories` cat ON cat.id = g.category_id
             LEFT JOIN `subcategories` sub ON sub.id = g.subcategory_id
             LEFT JOIN `publishers` pub ON pub.id = g.publisher_id
             LEFT JOIN `languages` lang ON lang.id = g.language_id
+            LEFT JOIN `games` orig ON orig.id = g.original_id
             WHERE g.id = :id
             LIMIT 1
         ";
