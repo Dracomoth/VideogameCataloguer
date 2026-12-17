@@ -567,13 +567,31 @@ if (!defined('APP_INIT')) {
           📦 In Collection
         </label>
         <label class="chip-toggle">
-          <input type="checkbox" id="isTranslation" name="is_translation" value="1" <?= !$canWrite ? 'disabled' : '' ?>>
+          <input type="checkbox" id="isTranslation" name="is_translation" value="1" onchange="handleIsTranslationChange(this.checked)" <?= !$canWrite ? 'disabled' : '' ?>>
           🌐 Is Translation
         </label>
         <label class="chip-toggle">
           <input type="checkbox" id="usesCustomCore" name="uses_custom_core" value="1" onchange="handleUsesCustomCoreChange(this.checked)" <?= !$canWrite ? 'disabled' : '' ?>>
           ⚙️ Uses Custom Core
         </label>
+      </div>
+
+      <div id="originalIdContainer" class="form-group" style="display: none; margin-top: 8px; margin-bottom: 4px;">
+        <label for="originalId">Original Game ID</label>
+        <input 
+          type="number" 
+          id="originalId" 
+          name="original_id" 
+          class="form-control" 
+          placeholder="Original game ID (optional, integer)"
+          min="1"
+          step="1"
+          inputmode="numeric"
+          pattern="[0-9]*"
+          oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+          autocomplete="off"
+          <?= !$canWrite ? 'disabled' : '' ?>
+        >
       </div>
 
       <div id="customCoreContainer" class="form-group" style="display: none; margin-top: 8px; margin-bottom: 4px;">
@@ -1088,6 +1106,17 @@ function handleCategoryChange(categoryId, selectedSubId = null) {
   }
 }
 
+function handleIsTranslationChange(isChecked) {
+  const container = document.getElementById('originalIdContainer');
+  const input = document.getElementById('originalId');
+  if (container) {
+    container.style.display = isChecked ? 'block' : 'none';
+  }
+  if (input && !isChecked) {
+    input.value = '';
+  }
+}
+
 /**
  * Toggles visibility and required state of the Custom Core input field
  */
@@ -1131,7 +1160,13 @@ function selectGame(id) {
 
   document.getElementById('publisherId').value = String(record.publisher_id || '');
   document.getElementById('languageId').value = String(record.language_id || '');
-  document.getElementById('isTranslation').checked = Number(record.is_translation) === 1;
+  const hasTranslation = Number(record.is_translation) === 1;
+  document.getElementById('isTranslation').checked = hasTranslation;
+  handleIsTranslationChange(hasTranslation);
+  const originalIdEl = document.getElementById('originalId');
+  if (originalIdEl) {
+    originalIdEl.value = (hasTranslation && record.original_id) ? String(record.original_id) : '';
+  }
 
   const hasCustomCore = Number(record.uses_custom_core) === 1;
   const usesCustomCoreEl = document.getElementById('usesCustomCore');
@@ -1210,6 +1245,7 @@ function resetForm() {
   document.getElementById('deleteBoxart').value = '0';
   document.getElementById('deleteScreenshot').value = '0';
 
+  handleIsTranslationChange(false);
   handleUsesCustomCoreChange(false);
   handleCategoryChange(null, null);
 
@@ -1303,6 +1339,7 @@ async function duplicateGame() {
     syncWorkingGameFilesFromDom();
   }
 
+  const originalGameId = Number(selectedId);
   const boxDeleted = document.getElementById('deleteBoxart').value === '1';
   const screenDeleted = document.getElementById('deleteScreenshot').value === '1';
 
@@ -1314,6 +1351,16 @@ async function duplicateGame() {
   document.getElementById('gameId').value = '';
   document.getElementById('deleteBoxart').value = '0';
   document.getElementById('deleteScreenshot').value = '0';
+
+  const isTranslationEl = document.getElementById('isTranslation');
+  if (isTranslationEl) {
+    isTranslationEl.checked = true;
+  }
+  handleIsTranslationChange(true);
+  const originalIdEl = document.getElementById('originalId');
+  if (originalIdEl && originalGameId > 0) {
+    originalIdEl.value = String(originalGameId);
+  }
 
   document.getElementById('formModeTitle').textContent = 'NEW GAME ENTRY';
   document.getElementById('activeIdBadge').textContent = '(Auto ID)';

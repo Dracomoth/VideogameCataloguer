@@ -44,6 +44,7 @@ final class GameRepository
             SELECT 
                 g.id,
                 g.title,
+                g.original_id,
                 g.console_id,
                 g.category_id,
                 g.subcategory_id,
@@ -186,6 +187,7 @@ final class GameRepository
             SELECT 
                 g.id,
                 g.title,
+                g.original_id,
                 g.console_id,
                 g.category_id,
                 g.subcategory_id,
@@ -258,6 +260,7 @@ final class GameRepository
             SELECT 
                 g.id,
                 g.title,
+                g.original_id,
                 g.console_id,
                 g.category_id,
                 g.subcategory_id,
@@ -545,6 +548,14 @@ final class GameRepository
 
         $inCollection   = !empty($data['in_collection']) ? 1 : 0;
         $isTranslation  = !empty($data['is_translation']) ? 1 : 0;
+        $rawOriginalId  = trim((string)($data['original_id'] ?? ''));
+        $originalId     = null;
+        if ($isTranslation === 1 && $rawOriginalId !== '') {
+            if (!ctype_digit($rawOriginalId) || (int)$rawOriginalId <= 0) {
+                throw new InvalidArgumentException('Original Game ID must be a positive integer.');
+            }
+            $originalId = (int)$rawOriginalId;
+        }
         $usesCustomCore = !empty($data['uses_custom_core']) ? 1 : 0;
         $customCore     = $usesCustomCore ? trim((string)($data['custom_core'] ?? '')) : null;
 
@@ -559,14 +570,14 @@ final class GameRepository
 
         $sql = "
             INSERT INTO `games` (
-                `title`, `console_id`, `category_id`, `subcategory_id`,
+                `title`, `original_id`, `console_id`, `category_id`, `subcategory_id`,
                 `language_id`, `is_translation`, `uses_custom_core`, `custom_core`,
                 `publisher_id`, `year`, `tags`,
                 `screenshot_path`, `boxart_path`,
                 `in_collection`, `comments`,
                 `created`, `updated`
             ) VALUES (
-                :title, :console_id, :category_id, :subcategory_id,
+                :title, :original_id, :console_id, :category_id, :subcategory_id,
                 :language_id, :is_translation, :uses_custom_core, :custom_core,
                 :publisher_id, :year, :tags,
                 NULL, NULL,
@@ -577,6 +588,7 @@ final class GameRepository
 
         Database::execute($sql, [
             ':title'            => $title,
+            ':original_id'      => $originalId,
             ':console_id'       => $consoleId,
             ':category_id'      => $categoryId,
             ':subcategory_id'   => $subcategoryId,
@@ -682,6 +694,14 @@ final class GameRepository
 
         $inCollection   = !empty($data['in_collection']) ? 1 : 0;
         $isTranslation  = !empty($data['is_translation']) ? 1 : 0;
+        $rawOriginalId  = trim((string)($data['original_id'] ?? ''));
+        $originalId     = null;
+        if ($isTranslation === 1 && $rawOriginalId !== '') {
+            if (!ctype_digit($rawOriginalId) || (int)$rawOriginalId <= 0) {
+                throw new InvalidArgumentException('Original Game ID must be a positive integer.');
+            }
+            $originalId = (int)$rawOriginalId;
+        }
         $usesCustomCore = !empty($data['uses_custom_core']) ? 1 : 0;
         $customCore     = $usesCustomCore ? trim((string)($data['custom_core'] ?? '')) : null;
 
@@ -729,6 +749,7 @@ final class GameRepository
         $sql = "
             UPDATE `games` SET
                 `title`            = :title,
+                `original_id`      = :original_id,
                 `console_id`       = :console_id,
                 `category_id`      = :category_id,
                 `subcategory_id`   = :subcategory_id,
@@ -749,6 +770,7 @@ final class GameRepository
 
         $affected = Database::execute($sql, [
             ':title'            => $title,
+            ':original_id'      => $originalId,
             ':console_id'       => $consoleId,
             ':category_id'      => $categoryId,
             ':subcategory_id'   => $subcategoryId,
@@ -825,6 +847,7 @@ final class GameRepository
         $row['category_id']    = !empty($row['category_id']) ? (int)$row['category_id'] : null;
         $row['subcategory_id'] = !empty($row['subcategory_id']) ? (int)$row['subcategory_id'] : null;
         $row['language_id']      = !empty($row['language_id']) ? (int)$row['language_id'] : null;
+        $row['original_id']      = !empty($row['original_id']) ? (int)$row['original_id'] : null;
         $row['is_translation']   = (int)($row['is_translation'] ?? 0);
         $row['uses_custom_core'] = (int)($row['uses_custom_core'] ?? 0);
         $row['custom_core']      = isset($row['custom_core']) && $row['custom_core'] !== null && trim((string)$row['custom_core']) !== ''
@@ -949,6 +972,7 @@ final class GameRepository
             SELECT 
                 g.id,
                 g.title,
+                g.original_id,
                 g.console_id,
                 g.category_id,
                 g.subcategory_id,
@@ -1154,6 +1178,7 @@ final class GameRepository
             SELECT
                 g.id,
                 g.title,
+                g.original_id,
                 g.console_id,
                 g.category_id,
                 g.subcategory_id,
